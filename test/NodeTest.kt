@@ -2,9 +2,27 @@ package ch.softappeal.diff
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 
-const val TEST_DATA = "test/data"
+class NodeBuilder {
+    val children = mutableListOf<Node>()
+
+    fun file(name: String, digest: Byte) {
+        children.add(FileNode(name, FileState.NewFile, Digest(byteArrayOf(digest))))
+    }
+
+    fun dir(name: String, block: NodeBuilder.() -> Unit = {}) {
+        val builder = NodeBuilder()
+        builder.block()
+        children.add(DirNode(name, DirState.NewDir, builder.children.sortedBy(Node::name)))
+    }
+}
+
+fun root(block: NodeBuilder.() -> Unit): DirNode {
+    val builder = NodeBuilder()
+    builder.block()
+    return DirNode("", DirState.NewDir, builder.children.sortedBy(Node::name))
+}
 
 val DUPLICATES = root {
     file("a1", 1)
@@ -18,87 +36,68 @@ val DUPLICATES = root {
     file("c", 3)
 }
 
-class NodeBuilder {
-    val children = mutableListOf<Node>()
-
-    fun file(name: String, digest: Byte) {
-        children.add(FileNode(name, byteArrayOf(digest)))
-    }
-
-    fun dir(name: String, block: NodeBuilder.() -> Unit = {}) {
-        val builder = NodeBuilder()
-        builder.block()
-        children.add(DirNode(name, builder.children.sortedBy(Node::name)))
-    }
-}
-
-fun root(block: NodeBuilder.() -> Unit): DirNode {
-    val builder = NodeBuilder()
-    builder.block()
-    return DirNode("", builder.children.sortedBy(Node::name))
-}
-
-fun toString(print: Appendable.() -> Unit) = StringBuffer().apply { print() }.toString()
-
 class NodeTest {
     @Test
+    fun digest() {
+        val digest1 = Digest(byteArrayOf(1))
+        val digest2 = Digest(byteArrayOf(2))
+        assertEquals("AQ==", digest1.toString())
+        assertEquals(32, digest1.hashCode())
+        assertEquals(33, digest2.hashCode())
+        assertEquals(digest1, digest1)
+        assertNotEquals(digest1, digest2)
+    }
+
+    @Test
     fun illegalNodeName() {
-        assertEquals(
-            "node name 'a/b' must not contain '/'",
-            assertFailsWith<IllegalArgumentException> { FileNode("a/b", byteArrayOf()) }.message
-        )
-        assertEquals(
-            "node name 'a`b' must not contain '`'",
-            assertFailsWith<IllegalArgumentException> { DirNode("a`b", listOf()) }.message
-        )
+        assertFailsWithMessage<IllegalArgumentException>("node name 'a/b' must not contain '/'") {
+            FileNode("a/b", FileState.NewFile)
+        }
+    }
+
+    @Test
+    fun printNode() {
+        assertString(
+            """
+                - ``
+                    - `a1` `AQ==`
+                    - `b1` `Ag==`
+                    - `c` `Aw==`
+                    - `dir`
+                        - `a2` `AQ==`
+                        - `a3` `AQ==`
+                        - `b2` `Ag==`
+                        - `c` `BA==`
+            """
+        ) { printNode(DUPLICATES, false) }
     }
 
     @Test
     fun noDuplicates() {
-        assertEquals(
-            "",
-            toString {
-                printDuplicates(
-                    root {
-                        file("a", 0)
-                        file("b", 1)
-                    }
-                )
-            },
-        )
+        assertString(
+            ""
+        ) {
+            printDuplicates(
+                root {
+                    file("a", 0)
+                    file("b", 1)
+                }
+            )
+        }
     }
 
     @Test
     fun duplicates() {
-        assertEquals(
+        assertString(
             """
-                - DUPLICATES
-                    - `AQ==`
-                        - `/a1`
-                        - `/dir/a2`
-                        - `/dir/a3`
-                    - `Ag==`
-                        - `/b1`
-                        - `/dir/b2`
-
-
-            """.trimIndent(),
-            toString { printDuplicates(DUPLICATES) },
-        )
-    }
-
-    @Test
-    fun createDirNode() {
-        assertEquals(
+                - `AQ==`
+                    - `/a1`
+                    - `/dir/a2`
+                    - `/dir/a3`
+                - `Ag==`
+                    - `/b1`
+                    - `/dir/b2`
             """
-                - ``
-                    - `a.txt` `z80ghJXVZe9m59/5+Ydk2g==`
-                    - `d`
-                        - `a.txt` `z80ghJXVZe9m59/5+Ydk2g==`
-                        - `b.txt` `xMpCOKC5I4INzFCab3WEmw==`
-
-            """.trimIndent(),
-            toString { printNode(DirNode(TEST_DATA, "MD5")) },
-        )
+        ) { printDuplicates(DUPLICATES) }
     }
 }

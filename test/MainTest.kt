@@ -1,64 +1,52 @@
 package ch.softappeal.diff
 
 import kotlin.io.path.Path
-import kotlin.io.path.deleteExisting
 import kotlin.io.path.deleteIfExists
 import kotlin.test.Test
-import kotlin.test.assertEquals
 
-private const val TOOL_DIR = TEST_DATA
-
-private fun assert(expected: String) {
-    val out = StringBuffer()
-    out.script(TOOL_DIR)
-    assertEquals("$expected\n".trimIndent(), "\n$out")
+private fun assertScript(expected: String, snapshot: String? = null) {
+    assertString(expected) { script(TEST_DATA, "SHA3-256", snapshot) }
 }
 
 class MainTest {
     @Test
-    fun test() {
-        val nodeFile = Path("$TOOL_DIR/$NODE_FILE")
-        nodeFile.deleteIfExists()
+    fun scriptFailed() {
+        assertFailsWithMessage<IllegalArgumentException>("usage: root digest [ snapshot ]") { main() }
+    }
 
-        val duplicates = """
-            diff null
-
-            - DUPLICATES
+    @Test
+    fun scriptDuplicates() {
+        assertScript(
+            """
+                diff null
                 - `+eLqqkLZ/p5VipuO8b82bxkKrKqDutJkHuEG6QQQluQ=`
                     - `/a.txt`
                     - `/d/a.txt`
-        """
-
-        assert(
             """
-            $duplicates
-            NODE
-            - ``
-                - `a.txt` `+eLqqkLZ/p5VipuO8b82bxkKrKqDutJkHuEG6QQQluQ=`
-                - `d`
+        )
+    }
+
+    @Test
+    fun scriptDiff() {
+        val snapshot = "build/snapshot.ser"
+        Path(snapshot).deleteIfExists()
+        assertScript(
+            """
+                diff null
+                - ``
                     - `a.txt` `+eLqqkLZ/p5VipuO8b82bxkKrKqDutJkHuEG6QQQluQ=`
-                    - `b.txt` `Z7F2cFtGIGYUIZ9HoFrueuaj7b6FC7viFMU2uYmupNI=`
-            """
+                    - `d`
+                        - `a.txt` `+eLqqkLZ/p5VipuO8b82bxkKrKqDutJkHuEG6QQQluQ=`
+                        - `b.txt` `Z7F2cFtGIGYUIZ9HoFrueuaj7b6FC7viFMU2uYmupNI=`
+            """,
+            snapshot,
         )
-
-        assert(
+        assertScript(
             """
-        $duplicates
-            DELTA
-            - ``
-                - `diff.ser` NewFile
-            """
+                diff null
+                - ``
+            """,
+            snapshot,
         )
-
-        assert(
-            """
-            $duplicates
-            DELTA
-            - ``
-                - `diff.ser` ChangedFile
-            """
-        )
-
-        nodeFile.deleteExisting()
     }
 }

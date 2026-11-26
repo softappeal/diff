@@ -2,31 +2,26 @@ package ch.softappeal.diff
 
 import java.security.MessageDigest
 import kotlin.io.path.Path
-import kotlin.io.path.exists
+import kotlin.io.path.notExists
 import kotlin.io.path.readBytes
 import kotlin.io.path.writeBytes
 
-const val NODE_FILE = "diff.ser"
-private const val DIGEST_ALGORITHM = "SHA3-256"
-
-fun Appendable.script(toolDir: Path) {
+fun Appendable.script(root: Path, digest: String, snapshot: Path?) {
     appendLine("diff ${Node::class.java.`package`.implementationVersion}")
-    appendLine()
-    val newNode = DirNode(toolDir, DIGEST_ALGORITHM)
-    printDuplicates(newNode)
-    val nodePath = Path("$toolDir/$NODE_FILE")
-    if (nodePath.exists()) {
-        val oldNode = nodePath.readBytes().fromByteArray(MessageDigest.getInstance(DIGEST_ALGORITHM).digestLength)
-        val delta = DirDelta(oldNode, newNode)
-        appendLine("DELTA")
-        printDelta(delta)
-    } else {
-        appendLine("NODE")
-        printNode(newNode)
+    val newNode = createNode(root, digest)
+    if (snapshot == null) {
+        printDuplicates(newNode)
+        return
     }
-    nodePath.writeBytes(newNode.toByteArray())
+    val snapshotPath = Path(snapshot)
+    if (snapshotPath.notExists()) printNode(newNode, false) else {
+        val oldNode = snapshotPath.readBytes().fromByteArray(MessageDigest.getInstance(digest).digestLength)
+        printNode(diff(oldNode, newNode).prune()) // TODO
+    }
+    snapshotPath.writeBytes(newNode.toByteArray())
 }
 
-fun main() {
-    System.out.script(".")
+fun main(vararg args: String) {
+    if (args.size != 2 && args.size != 3) throw IllegalArgumentException("usage: root digest [ snapshot ]")
+    System.out.script(args[0], args[1], if (args.size == 3) args[2] else null)
 }

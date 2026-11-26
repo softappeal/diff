@@ -1,24 +1,6 @@
 ### diff
 
-This tool tracks changes in a directory.
-
-Precondition: a `JRE` must be installed.
-
-The file `diff.jar` must be copied into the directory.
-
-The current content is tracked in `diff.ser`.
-
-The tool is started with `java -jar diff.jar`.
-
-You can also add [scripts](scripts).
-
-Directory layout:
-
-```
-    dir/
-        diff.jar
-        diff.ser
-        ...
-        .../
-            ...
-```
+- This tool tracks changes in a directory.
+- It calculates the difference between current and previous snapshot.
+- Run it with `java -jar diff.jar root digest snapshot`.
+- It prints the duplicates if you omit snapshot.
