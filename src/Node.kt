@@ -73,8 +73,10 @@ fun Appendable.printDuplicates(node: DirNode) {
         node.visit("")
     }
     val duplicates = digestToPaths.filter { it.value.size != 1 }
+    if (duplicates.isEmpty()) return
+    appendLine("- duplicates")
     duplicates.forEach { [digest, paths] ->
-        appendLine("- `$digest`")
-        paths.forEach { appendLine("    - `$it`") }
+        appendLine("    - `$digest`")
+        paths.forEach { appendLine("        - `$it`") }
     }
 }
