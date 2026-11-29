@@ -116,6 +116,30 @@ class DiffTest {
                 - `newDir` NewDir
         """,
     )
+
+    @Test
+    fun fixedPruneBug() = assertDiff(
+        root {
+            dir("dir1") {
+                file("file1", 1)
+                dir("dir2") {
+                    file("file2", 2)
+                }
+            }
+        },
+        root {
+            dir("dir1") {
+                dir("dir2") {
+                    file("file2", 2)
+                }
+            }
+        },
+        """
+            - ``
+                - `dir1`
+                    - `file1` DeletedFile
+        """,
+    )
 }
 
 class MoveTest { // TODO

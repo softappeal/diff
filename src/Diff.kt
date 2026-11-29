@@ -176,14 +176,11 @@ fun diff(old: DirNode, new: DirNode): DirNode {
     return DirNode("", DirState.KeptDir, diffChildren(old, new))
 }
 
-fun DirNode.prune(): DirNode {
-    fun DirNode.pruneChildren(): List<Node> = buildList {
-        children.forEach { child ->
-            when (child) {
-                is FileNode -> add(child)
-                is DirNode -> if (child.state != DirState.KeptDir || child.pruneChildren().isNotEmpty()) add(child)
-            }
-        }
-    }
-    return DirNode("", DirState.KeptDir, pruneChildren())
+fun Node.prune(): Node = when (this) {
+    is FileNode -> this
+    is DirNode -> DirNode(
+        name,
+        state,
+        children.map { it.prune() }.filterNot { it is DirNode && it.state == DirState.KeptDir && it.children.isEmpty() },
+    )
 }
