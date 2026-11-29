@@ -118,7 +118,7 @@ class DiffTest {
     )
 
     @Test
-    fun fixedPruneBug() = assertDiff(
+    fun fixedPruneDeleted() = assertDiff(
         root {
             dir("dir1") {
                 file("file1", 1)
@@ -140,9 +140,33 @@ class DiffTest {
                     - `file1` DeletedFile
         """,
     )
+
+    @Test
+    fun fixedPruneNew() = assertDiff(
+        root {
+            dir("dir1") {
+                dir("dir2") {
+                    file("file2", 2)
+                }
+            }
+        },
+        root {
+            dir("dir1") {
+                file("file1", 1)
+                dir("dir2") {
+                    file("file2", 2)
+                }
+            }
+        },
+        """
+            - ``
+                - `dir1`
+                    - `file1` NewFile
+        """,
+    )
 }
 
-class MoveTest { // TODO
+class MoveTest { // TODO: verify all tests
     fun assertDiff(old: DirNode, new: DirNode, expected: String) {
         assertString(expected) { printNode(move(old, new)) }
     }
@@ -669,4 +693,6 @@ class MoveTest { // TODO
                 - `file` DeletedFile
         """,
     )
+
+    // TODO: add tests with millions of files and dirs
 }
