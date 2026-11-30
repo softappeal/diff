@@ -11,18 +11,18 @@ private typealias Id = Int // TODO: check for overflows, Long?
 private class Ids {
     private val digestToId = mutableMapOf<Digest, Id>()
 
-    fun FileNode.id(): Id = digestToId.getOrPut(digest) { digestToId.size }
+    fun FileNode.fileId(): Id = digestToId.getOrPut(digest) { digestToId.size }
 
     private data class Signature(val name: String, val isDir: Boolean, val id: Id)
 
     private val signaturesToId = mutableMapOf<List<Signature>, Id>()
     private val dirNodeToId = mutableMapOf<DirNode, Id>()
 
-    fun DirNode.id(): Id = dirNodeToId.getOrPut(this) {
+    fun DirNode.dirId(): Id = dirNodeToId.getOrPut(this) {
         val signatures = children.map { child ->
             when (child) {
-                is FileNode -> Signature(child.name, false, child.id())
-                is DirNode -> Signature(child.name, true, child.id())
+                is FileNode -> Signature(child.name, false, child.fileId())
+                is DirNode -> Signature(child.name, true, child.dirId())
             }
         }
         signaturesToId.getOrPut(signatures) { signaturesToId.size }
@@ -33,29 +33,29 @@ private fun Node.path(parent: Path): Path = "$parent$DIR_SEP$name"
 
 /** There are two maps for each node type: one for the paths of the node itself and one for the paths of its children. */ // TODO: is comment ok?
 private class PathMaps(node: DirNode, ids: Ids) {
-    val dirIdToPaths = mutableMapOf<Id, MutableList<Path>>()
-    val dirPathToId = mutableMapOf<Path, Id>()
-
     val fileIdToPaths = mutableMapOf<Id, MutableList<Path>>()
     val filePathToId = mutableMapOf<Path, Id>()
 
+    val dirIdToPaths = mutableMapOf<Id, MutableList<Path>>()
+    val dirPathToId = mutableMapOf<Path, Id>()
+
     init {
-        fun Ids.map(dir: DirNode, path: Path) {
-            for (child in dir.children) {
-                val path = child.path(path)
-                when (child) {
+        fun Ids.map(node: DirNode, parent: Path) {
+            for (node in node.children) {
+                val path = node.path(parent)
+                when (node) {
                     is FileNode -> {
-                        val id = child.id()
-                        fileIdToPaths.getOrPut(id) { mutableListOf() }.add(path)
-                        filePathToId[path] = id
+                        val fileId = node.fileId()
+                        fileIdToPaths.getOrPut(fileId) { mutableListOf() }.add(path)
+                        filePathToId[path] = fileId
                     }
                     is DirNode -> {
-                        if (child.children.isNotEmpty()) { // TODO: it seems to work without this if, add a test case. why?
-                            val id = child.id()
-                            dirIdToPaths.getOrPut(id) { mutableListOf() }.add(path)
-                            dirPathToId[path] = id
+                        if (node.children.isNotEmpty()) { // TODO: it seems to work without this if, add a test case. why?
+                            val dirId = node.dirId()
+                            dirIdToPaths.getOrPut(dirId) { mutableListOf() }.add(path)
+                            dirPathToId[path] = dirId
                         }
-                        map(child, path) // TODO: bug? should be moved into if? add testcase
+                        map(node, path) // TODO: bug? should be moved into if? add testcase
                     }
                 }
             }
@@ -98,33 +98,32 @@ so a type change inside a directory makes its signature different, as it should.
  * - A copy is reported like a move, even if the original still exists unchanged.
  */
 fun move(old: DirNode, new: DirNode): DirNode = with(Ids()) {
-    with(PathMaps(old, this)) {
-        fun moved(dir: DirNode, path: Path): List<Node> = dir.children.mapNotNull { child ->
-            val path = child.path(path)
-            // TODO: why twice toList below?
-            when (child) {
-                is FileNode -> {
-                    val id = child.id()
-                    if (filePathToId[path] == id) return@mapNotNull null // unchanged
-                    val paths = fileIdToPaths[id] ?: return@mapNotNull null
-                    FileNode(child.name, State.New).also { it.movedPaths = paths.toList() }
-                }
-                is DirNode -> {
-                    if (child.children.isEmpty()) return@mapNotNull null
-                    val id = child.id()
-                    if (dirPathToId[path] == id) return@mapNotNull null // unchanged
-                    val paths = dirIdToPaths[id]
-                    if (paths != null) {
-                        DirNode(child.name, State.New, emptyList()).also { it.movedPaths = paths.toList() }
-                    } else {
-                        val moved = moved(child, path)
-                        if (moved.isEmpty()) null else DirNode(child.name, State.New, moved)
-                    }
+    val old = PathMaps(old, this)
+    fun moved(new: DirNode, parent: Path): List<Node> = new.children.mapNotNull { new ->
+        val newPath = new.path(parent)
+        // TODO: why twice toList below?
+        when (new) {
+            is FileNode -> {
+                val newFileId = new.fileId()
+                if (old.filePathToId[newPath] == newFileId) return@mapNotNull null // unchanged
+                val movedPaths = old.fileIdToPaths[newFileId] ?: return@mapNotNull null
+                FileNode(new.name, State.New).also { it.movedPaths = movedPaths.toList() }
+            }
+            is DirNode -> {
+                if (new.children.isEmpty()) return@mapNotNull null
+                val newDirId = new.dirId()
+                if (old.dirPathToId[newPath] == newDirId) return@mapNotNull null // unchanged
+                val movedPaths = old.dirIdToPaths[newDirId]
+                if (movedPaths != null) {
+                    DirNode(new.name, State.New, emptyList()).also { it.movedPaths = movedPaths.toList() }
+                } else {
+                    val moved = moved(new, newPath)
+                    if (moved.isEmpty()) null else DirNode(new.name, State.New, moved)
                 }
             }
         }
-        DirNode("", State.Kept, moved(new, ""))
     }
+    DirNode("", State.Kept, moved(new, ""))
 }
 
 private fun DirNode.createChildren(state: State) = buildList {
