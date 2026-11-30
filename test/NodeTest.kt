@@ -8,20 +8,20 @@ class NodeBuilder {
     val children = mutableListOf<Node>()
 
     fun file(name: String, digest: Byte) {
-        children.add(FileNode(name, State.New, Digest(byteArrayOf(digest))))
+        children.add(FileNode(name, FileState.NewFile, Digest(byteArrayOf(digest))))
     }
 
     fun dir(name: String, block: NodeBuilder.() -> Unit = {}) {
         val builder = NodeBuilder()
         builder.block()
-        children.add(DirNode(name, State.New, builder.children.sortedBy(Node::name)))
+        children.add(DirNode(name, DirState.NewDir, builder.children.sortedBy(Node::name)))
     }
 }
 
 fun root(block: NodeBuilder.() -> Unit): DirNode {
     val builder = NodeBuilder()
     builder.block()
-    return DirNode("", State.New, builder.children.sortedBy(Node::name))
+    return DirNode("", DirState.NewDir, builder.children.sortedBy(Node::name))
 }
 
 val DUPLICATES = root {
@@ -51,7 +51,7 @@ class NodeTest {
     @Test
     fun illegalNodeName() {
         assertFailsWithMessage<IllegalArgumentException>("node name 'a/b' must not contain '/'") {
-            FileNode("a/b", State.New)
+            FileNode("a/b", FileState.NewFile)
         }
     }
 

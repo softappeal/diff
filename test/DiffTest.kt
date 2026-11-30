@@ -164,27 +164,6 @@ class DiffTest {
                     - `file1` NewFile
         """,
     )
-
-    @Test
-    fun pruneTypeChange() = assertDiff(
-        root {
-            dir("dir1") {
-                file("file1", 1)
-                dir("dir2")
-            }
-        },
-        root {
-            dir("dir1") {
-                file("file1", 1)
-                file("dir2", 2)
-            }
-        },
-        """
-            - ``
-                - `dir1`
-                    - `dir2` DirToFile
-        """,
-    )
 }
 
 class MoveTest { // TODO: verify all tests

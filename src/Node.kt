@@ -14,64 +14,52 @@ const val DIR_SEP = '/'
 
 typealias Path = String
 
-enum class State { New, Deleted, Kept }
-
-sealed class Node(val name: String, val state: State) {
+sealed class Node(val name: String) {
     init {
         require(!name.contains(DIR_SEP)) { "node name '$name' must not contain '$DIR_SEP'" }
     }
 
     var movedPaths: List<Path>? = null
 
-    override fun toString() = "`$name${if (this is DirNode) "$DIR_SEP" else ""}`:$state"
+    fun toString(data: String) = "`$name`:$data${if (movedPaths != null) "<$movedPaths" else ""}"
 }
 
-class FileNode(name: String, state: State, var digest: Digest) : Node(name, state) {
-    constructor(name: String, state: State) : this(name, state, NO_DIGEST)
+enum class FileState { NewFile, DeletedFile, ChangedFile }
+
+class FileNode(name: String, val state: FileState, var digest: Digest) : Node(name) {
+    constructor(name: String, state: FileState) : this(name, state, NO_DIGEST)
+
+    override fun toString() = toString(state.name)
 }
 
-enum class TypeChange { FileToDir, DirToFile }
+enum class DirState { NewDir, DeletedDir, KeptDir, FileToDir, DirToFile }
 
-class DirNode(name: String, state: State, val typeChange: TypeChange?, val children: List<Node>) : Node(name, state) {
-    constructor(name: String, state: State, children: List<Node>) : this(name, state, null, children)
-    constructor(name: String, typeChange: TypeChange, children: List<Node>) : this(name, State.Kept, typeChange, children)
-
+class DirNode(name: String, val state: DirState, val children: List<Node>) : Node(name) {
     init {
-        require(typeChange == null || state == State.Kept)
         require(children.isSortedBy(Node::name))
     }
-}
 
-private fun Node.stateToString(): String = when (this) {
-    is FileNode -> when (state) {
-        State.New -> "NewFile"
-        State.Deleted -> "DeletedFile"
-        State.Kept -> "ChangedFile"
-    }
-    is DirNode -> {
-        if (typeChange != null) return typeChange.name
-        when (state) {
-            State.New -> "NewDir"
-            State.Deleted -> "DeletedDir"
-            State.Kept -> "KeptDir"
-        }
-    }
+    override fun toString() = toString("$state:${children.map(Node::name)}")
 }
 
 fun Appendable.printNode(node: Node, diff: Boolean = true, indent: Int = 0) {
     with(node) {
-        append("${"    ".repeat(indent)}- `$name`")
-        if (diff && (this !is DirNode || state != State.Kept || typeChange != null)) append(" ${stateToString()}")
-        if (movedPaths != null) {
+        fun movedPaths() {
+            if (movedPaths == null) return
             append(" <")
             movedPaths!!.forEach { append(" `$it`") }
         }
+        append("${"    ".repeat(indent)}- `$name`")
         when (this) {
             is FileNode -> {
+                if (diff) append(" $state")
+                movedPaths()
                 if (!diff) append(" `$digest`")
                 appendLine()
             }
             is DirNode -> {
+                if (diff && state != DirState.KeptDir) append(" $state")
+                movedPaths()
                 appendLine()
                 children.forEach { printNode(it, diff, indent + 1) }
             }
