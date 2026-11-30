@@ -29,14 +29,14 @@ fun ByteArray.fromByteArray(digestLength: Int): DirNode {
     fun Reader.read(): Node {
         val name = readByteArray(readVarInt()).decodeToString(throwOnInvalidSequence = true)
         return when (readByte()) {
-            FILE_NODE -> FileNode(name, FileState.NewFile, Digest(readByteArray(digestLength)))
-            DIR_NODE -> DirNode(name, DirState.NewDir, List(readVarInt()) { read() })
+            FILE_NODE -> FileNode(name, State.New, Digest(readByteArray(digestLength)))
+            DIR_NODE -> DirNode(name, State.New, List(readVarInt()) { read() })
             else -> error("")
         }
     }
 
     val reader = Reader(this)
-    return reader.read().apply { check(reader.isDrained) } as DirNode
+    return reader.read().apply { require(reader.isDrained) } as DirNode
 }
 
 // copied from https://github.com/softappeal/yass2

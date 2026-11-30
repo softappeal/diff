@@ -118,7 +118,7 @@ class DiffTest {
     )
 
     @Test
-    fun fixedPruneDeleted() = assertDiff(
+    fun pruneDeleted() = assertDiff(
         root {
             dir("dir1") {
                 file("file1", 1)
@@ -142,7 +142,7 @@ class DiffTest {
     )
 
     @Test
-    fun fixedPruneNew() = assertDiff(
+    fun pruneNew() = assertDiff(
         root {
             dir("dir1") {
                 dir("dir2") {
@@ -162,6 +162,27 @@ class DiffTest {
             - ``
                 - `dir1`
                     - `file1` NewFile
+        """,
+    )
+
+    @Test
+    fun pruneTypeChange() = assertDiff(
+        root {
+            dir("dir1") {
+                file("file1", 1)
+                dir("dir2")
+            }
+        },
+        root {
+            dir("dir1") {
+                file("file1", 1)
+                file("dir2", 2)
+            }
+        },
+        """
+            - ``
+                - `dir1`
+                    - `dir2` DirToFile
         """,
     )
 }

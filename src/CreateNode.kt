@@ -15,12 +15,12 @@ import kotlin.io.path.readBytes
 fun createNode(root: Path, digestAlgorithm: String) = runBlocking(Dispatchers.Default) {
     fun createDirNode(current: Path, name: String): DirNode = DirNode(
         name,
-        DirState.NewDir,
+        State.New,
         buildList {
             Files.newDirectoryStream(Path(current)).forEach { path ->
                 require(!path.isSymbolicLink()) { "path '$path' is a symbolic link" }
                 add(when {
-                    path.isRegularFile() -> FileNode(path.name, FileState.NewFile).apply {
+                    path.isRegularFile() -> FileNode(path.name, State.New).apply {
                         launch { digest = Digest(MessageDigest.getInstance(digestAlgorithm).digest(path.readBytes())) }
                     }
                     path.isDirectory() -> createDirNode(path.toString(), path.name)

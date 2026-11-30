@@ -107,7 +107,7 @@ fun move(old: DirNode, new: DirNode): DirNode = with(Ids()) {
                     val id = child.id()
                     if (filePathToId[path] == id) return@mapNotNull null // unchanged
                     val paths = fileIdToPaths[id] ?: return@mapNotNull null
-                    FileNode(child.name, FileState.NewFile).also { it.movedPaths = paths.toList() }
+                    FileNode(child.name, State.New).also { it.movedPaths = paths.toList() }
                 }
                 is DirNode -> {
                     if (child.children.isEmpty()) return@mapNotNull null
@@ -115,26 +115,26 @@ fun move(old: DirNode, new: DirNode): DirNode = with(Ids()) {
                     if (dirPathToId[path] == id) return@mapNotNull null // unchanged
                     val paths = dirIdToPaths[id]
                     if (paths != null) {
-                        DirNode(child.name, DirState.NewDir, emptyList()).also { it.movedPaths = paths.toList() }
+                        DirNode(child.name, State.New, emptyList()).also { it.movedPaths = paths.toList() }
                     } else {
                         val moved = moved(child, path)
-                        if (moved.isEmpty()) null else DirNode(child.name, DirState.NewDir, moved)
+                        if (moved.isEmpty()) null else DirNode(child.name, State.New, moved)
                     }
                 }
             }
         }
-        DirNode("", DirState.KeptDir, moved(new, ""))
+        DirNode("", State.Kept, moved(new, ""))
     }
 }
 
-private fun DirNode.createChildren(new: Boolean) = buildList {
-    children.forEach { addChild(it, new) }
+private fun DirNode.createChildren(state: State) = buildList {
+    children.forEach { addChild(it, state) }
 }
 
-private fun MutableList<Node>.addChild(node: Node, new: Boolean) {
+private fun MutableList<Node>.addChild(node: Node, state: State) {
     add(when (node) {
-        is FileNode -> FileNode(node.name, if (new) FileState.NewFile else FileState.DeletedFile)
-        is DirNode -> DirNode(node.name, if (new) DirState.NewDir else DirState.DeletedDir, node.createChildren(new))
+        is FileNode -> FileNode(node.name, state)
+        is DirNode -> DirNode(node.name, state, node.createChildren(state))
     })
 }
 
@@ -155,29 +155,29 @@ fun diff(old: DirNode, new: DirNode): DirNode {
                 compareTo == 0 -> {
                     when (old!!) {
                         is FileNode -> when (new!!) {
-                            is FileNode -> if (old.digest == new.digest) null else FileNode(new.name, FileState.ChangedFile)
-                            is DirNode -> DirNode(new.name, DirState.FileToDir, new.createChildren(true))
+                            is FileNode -> if (old.digest == new.digest) null else FileNode(new.name, State.Kept)
+                            is DirNode -> DirNode(new.name, TypeChange.FileToDir, new.createChildren(State.New))
                         }
                         is DirNode -> when (new!!) {
-                            is FileNode -> DirNode(old.name, DirState.DirToFile, old.createChildren(false))
-                            is DirNode -> DirNode(new.name, DirState.KeptDir, diffChildren(old, new))
+                            is FileNode -> DirNode(old.name, TypeChange.DirToFile, old.createChildren(State.Deleted))
+                            is DirNode -> DirNode(new.name, State.Kept, diffChildren(old, new))
                         }
                     }?.let { add(it) }
                     old = oldIter.nextOrNull()
                     new = newIter.nextOrNull()
                 }
                 compareTo < 0 -> {
-                    addChild(old!!, false)
+                    addChild(old!!, State.Deleted)
                     old = oldIter.nextOrNull()
                 }
                 else -> {
-                    addChild(new!!, true)
+                    addChild(new!!, State.New)
                     new = newIter.nextOrNull()
                 }
             }
         }
     }
-    return DirNode("", DirState.KeptDir, diffChildren(old, new))
+    return DirNode("", State.Kept, diffChildren(old, new))
 }
 
 fun Node.prune(): Node = when (this) {
@@ -185,6 +185,9 @@ fun Node.prune(): Node = when (this) {
     is DirNode -> DirNode(
         name,
         state,
-        children.map { it.prune() }.filterNot { it is DirNode && it.state == DirState.KeptDir && it.children.isEmpty() },
+        typeChange,
+        children
+            .map { it.prune() }
+            .filterNot { it is DirNode && it.state == State.Kept && it.typeChange == null && it.children.isEmpty() },
     )
 }
