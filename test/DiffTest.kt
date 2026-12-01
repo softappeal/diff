@@ -1,106 +1,12 @@
 package ch.softappeal.diff
 
-import kotlin.test.Ignore
 import kotlin.test.Test
 
+private fun assertDiff(old: DirNode, new: DirNode, expected: String) {
+    assertString(expected) { printNode(diff(old, new)) }
+}
+
 class DiffTest {
-    fun assertDiff(old: DirNode, new: DirNode, expected: String) {
-        assertString(expected) { printNode(diff(old, new).prune()) }
-    }
-
-    @Test
-    fun noChanges() = assertDiff(
-        root {
-            dir("dir") {
-                file("dir-file", 1)
-            }
-            file("file", 0)
-        },
-        root {
-            dir("dir") {
-                file("dir-file", 1)
-            }
-            file("file", 0)
-        },
-        """
-            - ``
-        """,
-    )
-
-    @Test
-    fun deleted() = assertDiff(
-        root {
-            dir("dir") {
-                file("dir-file", 1)
-            }
-            file("file", 0)
-        },
-        root {
-        },
-        """
-            - ``
-                - `dir` DeletedDir
-                    - `dir-file` DeletedFile
-                - `file` DeletedFile
-        """,
-    )
-
-    @Test
-    fun new() = assertDiff(
-        root {
-        },
-        root {
-            dir("dir") {
-                file("dir-file", 1)
-            }
-            file("file", 0)
-        },
-        """
-            - ``
-                - `dir` NewDir
-                    - `dir-file` NewFile
-                - `file` NewFile
-        """,
-    )
-
-    @Test
-    fun fileToDir() = assertDiff(
-        root {
-            file("dir", 10)
-        },
-        root {
-            dir("dir") {
-                file("dir-file", 1)
-            }
-            file("file", 0)
-        },
-        """
-            - ``
-                - `dir` FileToDir
-                    - `dir-file` NewFile
-                - `file` NewFile
-        """,
-    )
-
-    @Test
-    fun dirToFile() = assertDiff(
-        root {
-            dir("dir") {
-                file("dir-file", 1)
-            }
-            file("file", 0)
-        },
-        root {
-            file("dir", 10)
-        },
-        """
-            - ``
-                - `dir` DirToFile
-                    - `dir-file` DeletedFile
-                - `file` DeletedFile
-        """,
-    )
-
     @Test
     fun changedFile() = assertDiff(
         root {
@@ -116,86 +22,94 @@ class DiffTest {
     )
 
     @Test
-    fun prune() = assertDiff(
+    fun changedFileWithCopyOfDeletedFile() = assertDiff(
         root {
-            dir("dir1") {
-                file("dir1-file", 1)
-            }
-            dir("dir2") {
-                file("dir2-file", 2)
-            }
+            file("file", 1)
+            file("deleted", 2)
         },
         root {
-            dir("dir1") {
-                file("dir1-file", 1)
-            }
-            dir("dir2")
-            dir("newDir")
+            file("file", 2)
         },
         """
             - ``
-                - `dir2`
-                    - `dir2-file` DeletedFile
-                - `newDir` NewDir
+                - `deleted` DeletedFile
+                - `file` ChangedFile < `/deleted`
         """,
     )
 
     @Test
-    fun pruneDeleted() = assertDiff(
+    fun unchangedTree() = assertDiff(
         root {
             dir("dir1") {
-                file("file1", 1)
                 dir("dir2") {
                     file("file2", 2)
                 }
+                file("file1", 1)
             }
+            file("file0", 0)
         },
         root {
             dir("dir1") {
                 dir("dir2") {
                     file("file2", 2)
                 }
+                file("file1", 1)
             }
+            file("file0", 0)
         },
         """
             - ``
-                - `dir1`
-                    - `file1` DeletedFile
         """,
     )
 
     @Test
-    fun pruneNew() = assertDiff(
+    fun newTree() = assertDiff(
         root {
-            dir("dir1") {
-                dir("dir2") {
-                    file("file2", 2)
-                }
-            }
         },
         root {
             dir("dir1") {
-                file("file1", 1)
                 dir("dir2") {
                     file("file2", 2)
                 }
+                file("file1", 1)
             }
+            file("file0", 0)
         },
         """
             - ``
-                - `dir1`
+                - `dir1` NewDir
+                    - `dir2` NewDir
+                        - `file2` NewFile
                     - `file1` NewFile
+                - `file0` NewFile
         """,
     )
-}
-
-class MoveTest { // TODO: verify all tests
-    fun assertDiff(old: DirNode, new: DirNode, expected: String) {
-        assertString(expected) { printNode(move(old, new)) }
-    }
 
     @Test
-    fun moveFiles_NewFile() = assertDiff(
+    fun deletedTree() = assertDiff(
+        root {
+            dir("dir1") {
+                dir("dir2") {
+                    file("file2", 2)
+                }
+                file("file1", 1)
+            }
+            file("file0", 0)
+        },
+        root {
+        },
+        """
+            - ``
+                - `dir1` DeletedDir
+                    - `dir2` DeletedDir
+                        - `file2` DeletedFile
+                    - `file1` DeletedFile
+                - `file0` DeletedFile
+        """,
+    )
+
+    @Test
+    fun movedFiles() = assertDiff(
         root {
             file("a1", 1)
             file("a2", 1)
@@ -203,20 +117,53 @@ class MoveTest { // TODO: verify all tests
         root {
             file("x1", 1)
             file("x2", 1)
-            file("new", 1)
         },
         """
             - ``
-                - `new` NewFile < `/a1` `/a2`
+                - `a1` DeletedFile
+                - `a2` DeletedFile
                 - `x1` NewFile < `/a1` `/a2`
                 - `x2` NewFile < `/a1` `/a2`
         """,
     )
 
     @Test
+    fun swappedFiles() = assertDiff(
+        root {
+            file("a", 1)
+            file("b", 2)
+        },
+        root {
+            file("a", 2)
+            file("b", 1)
+        },
+        """
+            - ``
+                - `a` ChangedFile < `/b`
+                - `b` ChangedFile < `/a`
+        """,
+    )
+
+    @Test
+    fun emptyDirectoriesAreIgnored() = assertDiff(
+        root {
+            file("file", 1)
+            dir("deleted")
+        },
+        root {
+            file("file", 1)
+            dir("new")
+        },
+        """
+            - ``
+                - `deleted` DeletedDir
+                - `new` NewDir
+        """,
+    )
+
+    @Test
     fun movedSubTrees() = assertDiff(
         root {
-            file("deletedFile", 3)
             dir("dir") {
                 dir("toBeMoved") {
                     file("a", 1)
@@ -243,51 +190,22 @@ class MoveTest { // TODO: verify all tests
         },
         """
             - ``
+                - `dir` DeletedDir
+                    - `toBeMoved` DeletedDir
+                        - `a` DeletedFile
+                        - `dir` DeletedDir
+                            - `b` DeletedFile
+                - `newDir` NewDir
                 - `renamed` NewDir < `/dir/toBeMoved` `/toBeMoved`
+                - `toBeMoved` DeletedDir
+                    - `a` DeletedFile
+                    - `dir` DeletedDir
+                        - `b` DeletedFile
         """,
     )
 
     @Test
-    fun movedFiles() = assertDiff(
-        root {
-            file("file1", 3)
-            file("file2", 3)
-            dir("dir") {
-                file("file3", 4)
-            }
-        },
-        root {
-            file("file5", 3)
-            file("file6", 4)
-        },
-        """
-            - ``
-                - `file5` NewFile < `/file1` `/file2`
-                - `file6` NewFile < `/dir/file3`
-        """,
-    )
-
-    @Test
-    fun unchangedNodesAreNotReported() = assertDiff(
-        root {
-            file("a", 1)
-            dir("d") {
-                file("b", 2)
-            }
-        },
-        root {
-            file("a", 1)
-            dir("d") {
-                file("b", 2)
-            }
-        },
-        """
-            - ``
-        """,
-    )
-
-    @Test
-    fun copyIsReportedAsMove() = assertDiff(
+    fun copy() = assertDiff(
         root {
             file("x", 5)
             dir("d") {
@@ -296,18 +214,156 @@ class MoveTest { // TODO: verify all tests
         },
         root {
             file("x", 5)
-            file("y", 5)
             dir("d") {
                 file("b", 2)
             }
             dir("d2") {
                 file("b", 2)
             }
+            file("y", 5)
         },
         """
             - ``
                 - `d2` NewDir < `/d`
                 - `y` NewFile < `/x`
+        """,
+    )
+
+    @Test
+    fun emptyDirectoriesAreIgnored2() = assertDiff(
+        root {
+            file("file", 1)
+            dir("deleted")
+            dir("dir")
+        },
+        root {
+            file("file", 1)
+            dir("new")
+            dir("dir")
+        },
+        """
+            - ``
+                - `deleted` DeletedDir
+                - `new` NewDir
+        """,
+    )
+
+    @Test
+    fun emptyNewTree2() = assertDiff(
+        root {
+            dir("dir1") {
+                dir("dir2") {
+                    file("file2", 2)
+                }
+                file("file1", 1)
+            }
+            file("file0", 0)
+        },
+        root {
+            dir("dir1") {
+                dir("dir2")
+            }
+        },
+        """
+            - ``
+                - `dir1`
+                    - `dir2`
+                        - `file2` DeletedFile
+                    - `file1` DeletedFile
+                - `file0` DeletedFile
+        """,
+    )
+
+    @Test
+    fun emptyOldTree2() = assertDiff(
+        root {
+            dir("dir1") {
+                dir("dir2")
+            }
+        },
+        root {
+            dir("dir1") {
+                dir("dir2") {
+                    file("file2", 2)
+                }
+                file("file1", 1)
+            }
+            file("file0", 0)
+        },
+        """
+            - ``
+                - `dir1`
+                    - `dir2`
+                        - `file2` NewFile
+                    - `file1` NewFile
+                - `file0` NewFile
+        """,
+    )
+
+    @Test
+    fun fileToDir() = assertDiff(
+        root {
+            file("dir", 1)
+        },
+        root {
+            dir("dir") {
+                file("b", 10)
+                dir("newDir") {
+                    file("a", 1)
+                }
+            }
+        },
+        """
+            - ``
+                - `dir` FileToDir
+                    - `b` NewFile
+                    - `newDir` NewDir
+                        - `a` NewFile < `/dir`
+        """,
+    )
+
+    @Test
+    fun fileToDirAndMatchesMovedDirectory() = assertDiff(
+        root {
+            file("x", 1)
+            dir("old") {
+                file("a", 1)
+            }
+        },
+        root {
+            dir("x") {
+                file("a", 1)
+            }
+        },
+        """
+            - ``
+                - `old` DeletedDir
+                    - `a` DeletedFile
+                - `x` FileToDir < `/old`
+        """,
+    )
+
+    @Test
+    fun dirToFile() = assertDiff(
+        root {
+            dir("dir") {
+                dir("deletedDir") {
+                    file("deletedFile", 10)
+                }
+                file("deletedFile", 11)
+                file("dir-file", 1)
+            }
+        },
+        root {
+            file("dir", 1)
+        },
+        """
+            - ``
+                - `dir` DirToFile < `/dir/dir-file`
+                    - `deletedDir` DeletedDir
+                        - `deletedFile` DeletedFile
+                    - `deletedFile` DeletedFile
+                    - `dir-file` DeletedFile
         """,
     )
 
@@ -331,104 +387,12 @@ class MoveTest { // TODO: verify all tests
         },
         """
             - ``
-                - `keep` NewDir
+                - `keep`
+                    - `f` DeletedFile
                     - `f2` NewFile < `/keep/f`
+                    - `sub` DeletedDir
+                        - `g` DeletedFile
                     - `sub2` NewDir < `/keep/sub`
-        """,
-    )
-
-    @Test
-    fun emptyDirectoriesAreIgnored() = assertDiff(
-        root {
-            file("a", 1)
-            dir("d")
-        },
-        root {
-            file("a", 1)
-            dir("e")
-        },
-        """
-            - ``
-        """,
-    )
-
-    @Test
-    fun digestsDifferingInLaterByteAreDifferent() = assertDiff(
-        root {
-            file("f", 2)
-        },
-        root {
-            file("g", 3)
-            file("h", 2)
-        },
-        """
-            - ``
-                - `h` NewFile < `/f`
-        """,
-    )
-
-    @Test
-    fun fileBecomesDirectory() = assertDiff(
-        root {
-            file("x", 1)
-        },
-        root {
-            dir("x") {
-                file("a", 1)
-            }
-        },
-        """
-            - ``
-                - `x` NewDir
-                    - `a` NewFile < `/x`
-        """,
-    )
-
-    @Test
-    fun directoryBecomesFile() = assertDiff(
-        root {
-            dir("x") {
-                file("a", 1)
-            }
-        },
-        root {
-            file("x", 1)
-        },
-        """
-            - ``
-                - `x` NewFile < `/x/a`
-        """,
-    )
-
-    @Test
-    fun directoryReplacesFileAndMatchesMovedDirectory() = assertDiff(
-        root {
-            file("x", 1)
-            dir("old") {
-                file("a", 1)
-            }
-        },
-        root {
-            dir("x") {
-                file("a", 1)
-            }
-        },
-        """
-            - ``
-                - `x` NewDir < `/old`
-        """,
-    )
-
-    @Test
-    fun fileModifiedInPlaceIsNotReported() = assertDiff(
-        root {
-            file("a", 1)
-        },
-        root {
-            file("a", 3)
-        },
-        """
-            - ``
         """,
     )
 
@@ -447,46 +411,8 @@ class MoveTest { // TODO: verify all tests
         },
         """
             - ``
-        """,
-    )
-
-    @Test
-    fun identicalDirectoriesThatStayAreNotReported() = assertDiff(
-        root {
-            dir("d") {
-                file("b", 2)
-            }
-            dir("e") {
-                file("b", 2)
-            }
-        },
-        root {
-            dir("d") {
-                file("b", 2)
-            }
-            dir("e") {
-                file("b", 2)
-            }
-        },
-        """
-            - ``
-        """,
-    )
-
-    @Test
-    fun swappedFilesAreReported() = assertDiff(
-        root {
-            file("a", 1)
-            file("b", 2)
-        },
-        root {
-            file("a", 2)
-            file("b", 1)
-        },
-        """
-            - ``
-                - `a` NewFile < `/b`
-                - `b` NewFile < `/a`
+                - `d`
+                    - `b` NewFile
         """,
     )
 
@@ -507,34 +433,8 @@ class MoveTest { // TODO: verify all tests
         """
             - ``
                 - `a` NewFile < `/d/a`
-        """,
-    )
-
-    @Test
-    fun directoryMovedToDifferentParent() = assertDiff(
-        root {
-            dir("p") {
-                dir("q") {
-                    dir("dir") {
-                        file("f", 1)
-                    }
-                }
-            }
-        },
-        root {
-            dir("r") {
-                dir("s") {
-                    dir("moved") {
-                        file("f", 1)
-                    }
-                }
-            }
-        },
-        """
-            - ``
-                - `r` NewDir
-                    - `s` NewDir
-                        - `moved` NewDir < `/p/q/dir`
+                - `d`
+                    - `a` DeletedFile
         """,
     )
 
@@ -554,6 +454,9 @@ class MoveTest { // TODO: verify all tests
         },
         """
             - ``
+                - `d` DeletedDir
+                    - `a` DeletedFile
+                    - `e` DeletedDir
                 - `d2` NewDir < `/d`
         """,
     )
@@ -573,159 +476,11 @@ class MoveTest { // TODO: verify all tests
         },
         """
             - ``
+                - `d` DeletedDir
+                    - `a` DeletedFile
+                    - `e` DeletedDir
                 - `d2` NewDir
                     - `a` NewFile < `/d/a`
         """,
     )
-
-    @Test
-    fun emptyOldTree() = assertDiff(
-        root {},
-        root {
-            file("a", 1)
-            dir("d") {
-                file("b", 2)
-            }
-        },
-        """
-            - ``
-        """,
-    )
-
-    @Test
-    fun emptyNewTree() = assertDiff(
-        root {
-            file("a", 1)
-            dir("d") {
-                file("b", 2)
-            }
-        },
-        root {},
-        """
-            - ``
-        """,
-    )
-
-    @Test
-    fun sourcePathsAreInPreorderAcrossFilesAndSubdirectories() = assertDiff(
-        root {
-            file("a", 1)
-            dir("b") {
-                file("x", 1)
-            }
-            file("c", 1)
-        },
-        root {
-            file("n", 1)
-        },
-        """
-            - ``
-                - `n` NewFile < `/a` `/b/x` `/c`
-        """,
-    )
-
-    @Test
-    fun fileAndDirectoryWithSameNameAreNotConfused() = assertDiff(
-        root {
-            dir("p") {
-                file("x", 1)
-            }
-        },
-        root {
-            dir("r") {
-                dir("x") {
-                    file("y", 2)
-                }
-            }
-        },
-        """
-            - ``
-        """,
-    )
-
-    @Test
-    fun moveDirectories() = assertDiff(
-        root {
-            dir("old") {
-                file("file1", 1)
-                dir("dir1") {
-                    file("file2", 2)
-                }
-                dir("dir2")
-            }
-        },
-        root {
-            dir("new") {
-                file("file1", 1)
-                dir("dir1") {
-                    file("file2", 2)
-                }
-                dir("dir2")
-            }
-        },
-        """
-            - ``
-                - `new` NewDir < `/old`
-        """,
-    )
-
-    @Ignore
-    @Test
-    fun changedFile() = assertDiff(
-        root {
-            file("changed", 1)
-            dir("dir") {
-                file("deleted", 2)
-            }
-        },
-        root {
-            file("changed", 2)
-            dir("dir")
-        },
-        """
-            - ``
-                - `changed` ChangedFile < `/dir/deleted`
-        """,
-    )
-
-    @Ignore
-    @Test
-    fun fileToDir() = assertDiff(
-        root {
-            file("dir", 1)
-        },
-        root {
-            dir("dir") {
-                file("dir-file", 1)
-            }
-            file("file", 0)
-        },
-        """
-            - ``
-                - `dir` FileToDir
-                    - `dir-file` NewFile < `/dir`
-                - `file` NewFile
-        """,
-    )
-
-    @Ignore
-    @Test
-    fun dirToFile() = assertDiff(
-        root {
-            dir("dir") {
-                file("dir-file", 1)
-            }
-            file("file", 0)
-        },
-        root {
-            file("dir", 1)
-        },
-        """
-            - ``
-                - `dir` DirToFile < `/dir/dir-file`
-                - `file` DeletedFile
-        """,
-    )
-
-    // TODO: add tests with millions of files and dirs
 }

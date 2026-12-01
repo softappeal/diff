@@ -2,6 +2,7 @@ package ch.softappeal.diff
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
@@ -9,20 +10,20 @@ class NodeBuilder {
     val children = mutableListOf<Node>()
 
     fun file(name: String, digest: Byte) {
-        children.add(FileNode(name, FileState.NewFile, Digest(byteArrayOf(digest))))
+        children.add(FileNode(name, FileState.DeletedFile, Digest(byteArrayOf(digest))))
     }
 
     fun dir(name: String, block: NodeBuilder.() -> Unit = {}) {
         val builder = NodeBuilder()
         builder.block()
-        children.add(DirNode(name, DirState.NewDir, builder.children.sortedBy(Node::name)))
+        children.add(DirNode(name, DirState.DeletedDir, builder.children.sortedBy(Node::name)))
     }
 }
 
 fun root(block: NodeBuilder.() -> Unit): DirNode {
     val builder = NodeBuilder()
     builder.block()
-    return DirNode("", DirState.NewDir, builder.children.sortedBy(Node::name))
+    return DirNode("", DirState.DeletedDir, builder.children.sortedBy(Node::name))
 }
 
 val TestRoot = root {
@@ -38,6 +39,17 @@ val TestRoot = root {
 }
 
 class NodeTest {
+    @Test
+    fun isStrictSorted() {
+        val a = FileNode("a", FileState.NewFile)
+        val b = FileNode("b", FileState.NewFile)
+        DirNode("", DirState.KeptDir, listOf())
+        DirNode("", DirState.KeptDir, listOf(a))
+        DirNode("", DirState.KeptDir, listOf(a, b))
+        assertFails { DirNode("", DirState.KeptDir, listOf(a, a)) }
+        assertFails { DirNode("", DirState.KeptDir, listOf(b, a)) }
+    }
+
     @Test
     fun find() {
         assertEquals("", TestRoot.find("")!!.name)
