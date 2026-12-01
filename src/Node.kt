@@ -19,7 +19,7 @@ sealed class Node(val name: String) {
         require(!name.contains(DIR_SEP)) { "node name '$name' must not contain '$DIR_SEP'" }
     }
 
-    var movedPaths: List<Path>? = null // TODO: is this a copiedPaths ?
+    var copiedPaths: List<Path>? = null
 
     fun find(path: Path): Node? {
         var node = this
@@ -30,8 +30,10 @@ sealed class Node(val name: String) {
         return node
     }
 
-    fun toString(data: String) = "`$name`:$data${if (movedPaths != null) "<$movedPaths" else ""}"
+    fun toString(data: String) = "`$name`:$data${if (copiedPaths != null) "<$copiedPaths" else ""}"
 }
+
+fun List<Node>.names() = map(Node::name).toString()
 
 fun Node.path(parent: Path): Path = "$parent$DIR_SEP$name"
 
@@ -45,9 +47,20 @@ class FileNode(name: String, val state: FileState, var digest: Digest) : Node(na
 
 enum class DirState { NewDir, DeletedDir, KeptDir, FileToDir, DirToFile }
 
+private fun List<Node>.isStrictSortedByName(): Boolean {
+    if (size < 2) return true
+    var previous = this[0].name
+    for (i in 1..<size) {
+        val current = this[i].name
+        if (previous >= current) return false
+        previous = current
+    }
+    return true
+}
+
 class DirNode(name: String, val state: DirState, val children: List<Node>) : Node(name) {
     init {
-        require(children.isSortedBy(Node::name))
+        require(children.isStrictSortedByName())
     }
 
     fun findChild(name: String): Node? {
@@ -55,27 +68,27 @@ class DirNode(name: String, val state: DirState, val children: List<Node>) : Nod
         return if (c >= 0) children[c] else null
     }
 
-    override fun toString() = toString("$state:${children.map(Node::name)}")
+    override fun toString() = toString("$state:${children.names()}")
 }
 
 fun Appendable.printNode(node: Node, diff: Boolean = true, indent: Int = 0) {
     with(node) {
-        fun movedPaths() {
-            if (movedPaths == null) return
+        fun copiedPaths() {
+            if (copiedPaths == null) return
             append(" <")
-            movedPaths!!.forEach { append(" `$it`") }
+            copiedPaths!!.forEach { append(" `$it`") }
         }
         append("${"    ".repeat(indent)}- `$name`")
         when (this) {
             is FileNode -> {
                 if (diff) append(" $state")
-                movedPaths()
+                copiedPaths()
                 if (!diff) append(" `$digest`")
                 appendLine()
             }
             is DirNode -> {
                 if (diff && state != DirState.KeptDir) append(" $state")
-                movedPaths()
+                copiedPaths()
                 appendLine()
                 children.forEach { printNode(it, diff, indent + 1) }
             }

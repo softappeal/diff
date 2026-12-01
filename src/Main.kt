@@ -17,7 +17,7 @@ fun Appendable.script(root: Path, digest: String, snapshot: Path) {
     } else {
         val oldNode = snapshotPath.readBytes().fromByteArray(MessageDigest.getInstance(digest).digestLength)
         appendLine("- diff")
-        printNode(diff(oldNode, newNode).prune(), indent = 1) // TODO
+        printNode(diff(oldNode, newNode), indent = 1)
     }
     snapshotPath.writeBytes(newNode.toByteArray())
 }

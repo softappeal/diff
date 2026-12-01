@@ -29,8 +29,8 @@ fun ByteArray.fromByteArray(digestLength: Int): DirNode {
     fun Reader.read(): Node {
         val name = readByteArray(readVarInt()).decodeToString(throwOnInvalidSequence = true)
         return when (readByte()) {
-            FILE_NODE -> FileNode(name, FileState.NewFile, Digest(readByteArray(digestLength)))
-            DIR_NODE -> DirNode(name, DirState.NewDir, List(readVarInt()) { read() })
+            FILE_NODE -> FileNode(name, FileState.DeletedFile, Digest(readByteArray(digestLength)))
+            DIR_NODE -> DirNode(name, DirState.DeletedDir, List(readVarInt()) { read() })
             else -> error("")
         }
     }
