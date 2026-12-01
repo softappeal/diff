@@ -9,8 +9,9 @@ inline fun <reified E : Exception> assertFailsWithMessage(expectedMessage: Strin
 fun toString(print: Appendable.() -> Unit) = StringBuffer().apply { print() }.toString()
 
 fun assertString(expected: String, print: Appendable.() -> Unit) {
-    assertEquals(
-        "$expected\n".trimIndent(),
-        toString { print() }
-    )
+    val e = "$expected\n".trimIndent()
+    val s = toString { print() }
+    if (e == s) return
+    println(s)
+    assertEquals(e, s)
 }

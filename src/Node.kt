@@ -21,7 +21,7 @@ sealed class Node(val name: String) {
 
     var movedPaths: List<Path>? = null
 
-    fun toString(data: String) = "`$name`:$data${if (movedPaths != null) "<$movedPaths" else ""}"
+    fun toString(data: String) = "${name.ifEmpty { "<ROOT>" }}:$data${if (movedPaths != null) "<$movedPaths" else ""}"
 }
 
 enum class FileState { NewFile, DeletedFile, ChangedFile }

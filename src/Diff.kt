@@ -105,7 +105,7 @@ fun move(old: DirNode, new: DirNode): DirNode = with(Ids()) {
         fun debug(message: String) {
             println("${"    |    ".repeat(debugIndent)}$message")
         }
-        if (DEBUG) debug("move enter `$parent` $new")
+        if (DEBUG) debug("move enter ${parent.ifEmpty { "<ROOT>" }} $new")
         return new.children.mapNotNull { new ->
             if (DEBUG) debug("child enter $new")
             run {
@@ -114,20 +114,36 @@ fun move(old: DirNode, new: DirNode): DirNode = with(Ids()) {
                 when (new) {
                     is FileNode -> {
                         val newFileId = new.fileId()
-                        if (old.filePathToId[newPath] == newFileId) return@run null // unchanged
-                        val movedPaths = old.fileIdToPaths[newFileId] ?: return@run null
+                        if (old.filePathToId[newPath] == newFileId) {
+                            if (DEBUG) debug("    unchanged")
+                            return@run null
+                        }
+                        val movedPaths = old.fileIdToPaths[newFileId]
+                        if (movedPaths == null) {
+                            if (DEBUG) debug("    movedPaths == null")
+                            return@run null
+                        }
                         FileNode(new.name, FileState.NewFile).also { it.movedPaths = movedPaths.toList() }
                     }
                     is DirNode -> {
-                        if (new.children.isEmpty()) return@run null
+                        if (new.children.isEmpty()) {
+                            if (DEBUG) debug("    new.children.isEmpty")
+                            return@run null
+                        }
                         val newDirId = new.dirId()
-                        if (old.dirPathToId[newPath] == newDirId) return@run null // unchanged
+                        if (old.dirPathToId[newPath] == newDirId) {
+                            if (DEBUG) debug("    unchanged")
+                            return@run null
+                        }
                         val movedPaths = old.dirIdToPaths[newDirId]
                         if (movedPaths != null) {
                             DirNode(new.name, DirState.NewDir, emptyList()).also { it.movedPaths = movedPaths.toList() }
                         } else {
-                            val moved = move(new, newPath, debugIndent + 1)
-                            if (moved.isEmpty()) null else DirNode(new.name, DirState.NewDir, moved)
+                            val children = move(new, newPath, debugIndent + 1)
+                            if (children.isEmpty()) {
+                                if (DEBUG) debug("    children.isEmpty")
+                                null
+                            } else DirNode(new.name, DirState.NewDir, children)
                         }
                     }
                 }

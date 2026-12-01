@@ -3,13 +3,6 @@ package ch.softappeal.diff
 import kotlin.test.Ignore
 import kotlin.test.Test
 
-private val root = root {
-    dir("dir") {
-        file("dir-file", 1)
-    }
-    file("file", 0)
-}
-
 class DiffTest {
     fun assertDiff(old: DirNode, new: DirNode, expected: String) {
         assertString(expected) { printNode(diff(old, new).prune()) }
@@ -17,8 +10,18 @@ class DiffTest {
 
     @Test
     fun noChanges() = assertDiff(
-        root,
-        root,
+        root {
+            dir("dir") {
+                file("dir-file", 1)
+            }
+            file("file", 0)
+        },
+        root {
+            dir("dir") {
+                file("dir-file", 1)
+            }
+            file("file", 0)
+        },
         """
             - ``
         """,
@@ -26,7 +29,12 @@ class DiffTest {
 
     @Test
     fun deleted() = assertDiff(
-        root,
+        root {
+            dir("dir") {
+                file("dir-file", 1)
+            }
+            file("file", 0)
+        },
         root {
         },
         """
@@ -41,7 +49,12 @@ class DiffTest {
     fun new() = assertDiff(
         root {
         },
-        root,
+        root {
+            dir("dir") {
+                file("dir-file", 1)
+            }
+            file("file", 0)
+        },
         """
             - ``
                 - `dir` NewDir
@@ -55,7 +68,12 @@ class DiffTest {
         root {
             file("dir", 10)
         },
-        root,
+        root {
+            dir("dir") {
+                file("dir-file", 1)
+            }
+            file("file", 0)
+        },
         """
             - ``
                 - `dir` FileToDir
@@ -66,7 +84,12 @@ class DiffTest {
 
     @Test
     fun dirToFile() = assertDiff(
-        root,
+        root {
+            dir("dir") {
+                file("dir-file", 1)
+            }
+            file("file", 0)
+        },
         root {
             file("dir", 10)
         },
@@ -671,7 +694,12 @@ class MoveTest { // TODO: verify all tests
         root {
             file("dir", 1)
         },
-        root,
+        root {
+            dir("dir") {
+                file("dir-file", 1)
+            }
+            file("file", 0)
+        },
         """
             - ``
                 - `dir` FileToDir
@@ -683,7 +711,12 @@ class MoveTest { // TODO: verify all tests
     @Ignore
     @Test
     fun dirToFile() = assertDiff(
-        root,
+        root {
+            dir("dir") {
+                file("dir-file", 1)
+            }
+            file("file", 0)
+        },
         root {
             file("dir", 1)
         },
