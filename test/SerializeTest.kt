@@ -11,8 +11,8 @@ class SerializeTest {
     @Test
     fun serializer() {
         assertEquals(
-            toString { printNode(DUPLICATES) },
-            toString { printNode(DUPLICATES.toByteArray().fromByteArray(1)) },
+            toString { printNode(TestRoot) },
+            toString { printNode(TestRoot.toByteArray().fromByteArray(1)) },
         )
     }
 

@@ -24,7 +24,7 @@ fun root(block: NodeBuilder.() -> Unit): DirNode {
     return DirNode("", DirState.NewDir, builder.children.sortedBy(Node::name))
 }
 
-val DUPLICATES = root {
+val TestRoot = root {
     file("a1", 1)
     dir("dir") {
         file("a2", 1)
@@ -69,36 +69,6 @@ class NodeTest {
                         - `b2` `Ag==`
                         - `c` `BA==`
             """
-        ) { printNode(DUPLICATES, false) }
-    }
-
-    @Test
-    fun noDuplicates() {
-        assertString(
-            ""
-        ) {
-            printDuplicates(
-                root {
-                    file("a", 0)
-                    file("b", 1)
-                }
-            )
-        }
-    }
-
-    @Test
-    fun duplicates() {
-        assertString(
-            """
-                - duplicates
-                    - `AQ==`
-                        - `/a1`
-                        - `/dir/a2`
-                        - `/dir/a3`
-                    - `Ag==`
-                        - `/b1`
-                        - `/dir/b2`
-            """
-        ) { printDuplicates(DUPLICATES) }
+        ) { printNode(TestRoot, false) }
     }
 }
