@@ -13,21 +13,21 @@ import kotlin.io.path.name
 import kotlin.io.path.readBytes
 
 fun createNode(root: Path, digestAlgorithm: String) = runBlocking(Dispatchers.Default) {
-    fun createDirNode(current: Path, name: String): DirNode = DirNode(
+    fun DirNode(name: String, parent: Path): DirNode = DirNode(
         name,
         DirState.NewDir,
         buildList {
-            Files.newDirectoryStream(Path(current)).forEach { path ->
+            Files.newDirectoryStream(Path(parent)).forEach { path ->
                 require(!path.isSymbolicLink()) { "path '$path' is a symbolic link" }
                 add(when {
                     path.isRegularFile() -> FileNode(path.name, FileState.NewFile).apply {
                         launch { digest = Digest(MessageDigest.getInstance(digestAlgorithm).digest(path.readBytes())) }
                     }
-                    path.isDirectory() -> createDirNode(path.toString(), path.name)
+                    path.isDirectory() -> DirNode(path.name, path.toString())
                     else -> error("path '$path' has unexpected type")
                 })
             }
         }.sortedBy(Node::name),
     )
-    createDirNode(root, "")
+    DirNode("", root)
 }

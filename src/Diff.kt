@@ -29,8 +29,6 @@ private class Ids {
     }
 }
 
-private fun Node.path(parent: Path): Path = "$parent$DIR_SEP$name"
-
 /** There are two maps for each node type: one for the paths of the node itself and one for the paths of its children. */ // TODO: is comment ok?
 private class PathMaps(node: DirNode, ids: Ids) {
     val fileIdToPaths = mutableMapOf<Id, MutableList<Path>>()

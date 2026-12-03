@@ -2,11 +2,11 @@ package ch.softappeal.diff
 
 fun Appendable.printDuplicates(node: DirNode) {
     val digestToPaths = buildMap {
-        fun Node.visit(current: Path) {
-            val next = if (name.isEmpty()) "" else "$current$DIR_SEP$name"
+        fun Node.visit(parent: Path) {
+            val path = if (name.isEmpty()) "" else "$parent$DIR_SEP$name"
             when (this) {
-                is FileNode -> getOrPut(digest) { mutableListOf() }.add(next)
-                is DirNode -> children.forEach { it.visit(next) }
+                is FileNode -> getOrPut(digest) { mutableListOf() }.add(path)
+                is DirNode -> children.forEach { it.visit(path) }
             }
         }
         node.visit("")

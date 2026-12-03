@@ -19,10 +19,21 @@ sealed class Node(val name: String) {
         require(!name.contains(DIR_SEP)) { "node name '$name' must not contain '$DIR_SEP'" }
     }
 
-    var movedPaths: List<Path>? = null
+    var movedPaths: List<Path>? = null // TODO: is this a copiedPaths ?
 
-    fun toString(data: String) = "${name.ifEmpty { "<ROOT>" }}:$data${if (movedPaths != null) "<$movedPaths" else ""}"
+    fun find(path: Path): Node? {
+        var node = this
+        for (p in path.split(DIR_SEP)) {
+            if (p.isEmpty()) continue
+            node = (node as? DirNode)?.findChild(p) ?: return null
+        }
+        return node
+    }
+
+    fun toString(data: String) = "`$name`:$data${if (movedPaths != null) "<$movedPaths" else ""}"
 }
+
+fun Node.path(parent: Path): Path = "$parent$DIR_SEP$name"
 
 enum class FileState { NewFile, DeletedFile, ChangedFile }
 
@@ -37,6 +48,11 @@ enum class DirState { NewDir, DeletedDir, KeptDir, FileToDir, DirToFile }
 class DirNode(name: String, val state: DirState, val children: List<Node>) : Node(name) {
     init {
         require(children.isSortedBy(Node::name))
+    }
+
+    fun findChild(name: String): Node? {
+        val c = children.binarySearch { it.name.compareTo(name) }
+        return if (c >= 0) children[c] else null
     }
 
     override fun toString() = toString("$state:${children.map(Node::name)}")
