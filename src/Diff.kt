@@ -146,6 +146,12 @@ fun diff(oldRoot: DirNode, newRoot: DirNode): DirNode = with(SignatureIds()) {
                 nodes.add(oldChild)
             }
             nodes.sortedBy(Node::name)
+            /*
+            |   adding deleted: diff=[f2, sub2] old=[f, sub] new=[f2, sub2]
+            |   adding: `f`:DeletedFile
+            |   adding: `sub`:DeletedDir:[g]
+            |   <  [`f`:DeletedFile, `f2`:NewFile<[/keep/f], `sub`:DeletedDir:[g], `sub2`:NewDir:[]<[/keep/sub]]
+             */
         }.apply { if (DEBUG) debug("<  $this") }
     }
 
