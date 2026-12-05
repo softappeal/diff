@@ -135,15 +135,14 @@ fun diff(oldRoot: DirNode, newRoot: DirNode): DirNode = with(SignatureIds()) {
                 }
             }.apply { if (DEBUG) debug("<< $this") }
         }.run {
-            // TODO: move up and use flatMap and remove fun namees
             val oldDir = oldRoot.find(parent)
             if (oldDir !is DirNode) return@run this
-            if (DEBUG) debug("fixDeleted: diff=${names()} oldDir=${oldDir.children.names()} newDir=${newDir.children.names()}")
+            if (DEBUG) debug("adding deleted: oldDir=${oldDir.children.names()} newDir=${newDir.children.names()}")
             val nodes = toMutableList()
             for (oldChild in oldDir.children) {
-                val newChild = newDir.children.find { it.name == oldChild.name }
+                val newChild = newDir.findChild(oldChild.name)
                 if (newChild != null) continue
-                if (DEBUG) debug("deleted: $oldChild")
+                if (DEBUG) debug("adding: $oldChild")
                 nodes.add(oldChild)
             }
             nodes.sortedBy(Node::name)
