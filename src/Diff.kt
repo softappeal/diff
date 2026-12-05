@@ -79,20 +79,18 @@ private const val DEBUG = true // TODO: set to false
 /**
  * Compares [oldRoot] with [newRoot] and returns a [DirNode] with the differences.
  * [Node.copiedPaths] is set accordingly if there are copied nodes.
+ * Empty directories are ignored in [Node.copiedPaths] (they would otherwise match every other empty directory).
  * Precondition: All the nodes of [oldRoot] have state deleted ([FileState.DeletedFile] or [DirState.DeletedDir]).
- *
- * The new tree is walked top-down. For each non-empty directory:
- * - If the old tree has the same signature at the same path, it is unchanged. It is skipped, and so is everything under it.
- * - Otherwise, if the signature exists elsewhere in the old tree, it is a moved directory.
- *   It is emitted with movedPaths set to those old paths and no children.
- * - Otherwise, the walk descends into it.
- *   The directory is kept in the result only if something below it moved, and its movedPaths stays null.
- *
- * Walk the new tree top-down; stop descending at the first moved (or unchanged) directory.
- *
- * Empty directories are ignored (they would otherwise match every other empty directory).
  */
 fun diff(oldRoot: DirNode, newRoot: DirNode): DirNode = with(SignatureIds()) {
+    /* TODO: review this fun
+     - If the old tree has the same signature at the same path, it is unchanged. It is skipped, and so is everything under it.
+     - Otherwise, if the signature exists elsewhere in the old tree, it is a copied directory.
+       It is emitted with copiedPaths set to those old paths and no children.
+     - Otherwise, the walk descends into it.
+       The directory is kept in the result only if something below it copied, and its copiedPaths stays null.
+      Walk the new tree top-down; stop descending at the first moved (or unchanged) directory.
+    */
     oldRoot.requireDeleted()
     val oldPathMaps = PathMaps(oldRoot, this)
     fun diffChildren(newDir: DirNode, parent: Path, debugIndent: Int): List<Node> {
