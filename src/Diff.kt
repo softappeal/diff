@@ -139,23 +139,6 @@ fun diff(oldRoot: DirNode, newRoot: DirNode): DirNode = with(SignatureIds()) {
             if (oldDir !is DirNode) return@let diffChildren
             if (DEBUG) debug("adding deleted: diff=${diffChildren.names()} old=${oldDir.children.names()} new=${newDir.children.names()}")
             (diffChildren + oldDir.children.filter { newDir.findChild(it.name) == null }).sortedBy(Node::name)
-
-            /*
-            val nodes = diffChildren.toMutableList()
-            for (oldChild in oldDir.children) {
-                val newChild = newDir.findChild(oldChild.name)
-                if (newChild != null) continue
-                if (DEBUG) debug("adding: $oldChild")
-                nodes.add(oldChild)
-            }
-            nodes.sortedBy(Node::name)
-            |   adding deleted: diff=[f2, sub2] old=[f, sub] new=[f2, sub2]
-            |   adding: `f`:DeletedFile
-            |   adding: `sub`:DeletedDir:[g]
-            |   <  [`f`:DeletedFile, `f2`:NewFile<[/keep/f], `sub`:DeletedDir:[g], `sub2`:NewDir:[]<[/keep/sub]]
-             */
-
-
         }.apply { if (DEBUG) debug("<  $this") }
     }
 
