@@ -137,7 +137,7 @@ fun diff(oldRoot: DirNode, newRoot: DirNode): DirNode = with(SignatureIds()) {
         }.run {
             val oldDir = oldRoot.find(parent)
             if (oldDir !is DirNode) return@run this
-            if (DEBUG) debug("adding deleted: oldDir=${oldDir.children.names()} newDir=${newDir.children.names()}")
+            if (DEBUG) debug("adding deleted: diff=${names()} old=${oldDir.children.names()} new=${newDir.children.names()}")
             val nodes = toMutableList()
             for (oldChild in oldDir.children) {
                 val newChild = newDir.findChild(oldChild.name)
