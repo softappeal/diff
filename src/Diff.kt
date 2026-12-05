@@ -83,20 +83,19 @@ private const val DEBUG = true // TODO: set to false
  * Precondition: All the nodes of [oldRoot] have state deleted ([FileState.DeletedFile] or [DirState.DeletedDir]).
  */
 fun diff(oldRoot: DirNode, newRoot: DirNode): DirNode = with(SignatureIds()) {
-    /* TODO: review this fun
-     - If the old tree has the same signature at the same path, it is unchanged. It is skipped, and so is everything under it.
-     - Otherwise, if the signature exists elsewhere in the old tree, it is a copied directory.
-       It is emitted with copiedPaths set to those old paths and no children.
-     - Otherwise, the walk descends into it.
-       The directory is kept in the result only if something below it copied, and its copiedPaths stays null.
-      Walk the new tree top-down; stop descending at the first moved (or unchanged) directory.
-    */
     oldRoot.requireDeleted()
     val oldPathMaps = PathMaps(oldRoot, this)
+
     fun diffChildren(newDir: DirNode, parent: Path, debugIndent: Int): List<Node> {
-        fun debug(message: String) {
-            println("${"|   ".repeat(debugIndent)}$message")
-        }
+        /* TODO: review this fun
+         - If the old tree has the same signature at the same path, it is unchanged. It is skipped, and so is everything under it.
+         - Otherwise, if the signature exists elsewhere in the old tree, it is a copied directory.
+           It is emitted with copiedPaths set to those old paths and no children.
+         - Otherwise, the walk descends into it.
+           The directory is kept in the result only if something below it copied, and its copiedPaths stays null.
+          Walk the new tree top-down; stop descending at the first moved (or unchanged) directory.
+        */
+        fun debug(message: String) = println("${"|   ".repeat(debugIndent)}$message")
         if (DEBUG) debug(">  `$parent` $newDir")
         return newDir.children.mapNotNull { new ->
             if (DEBUG) debug(">> $new")
@@ -150,5 +149,6 @@ fun diff(oldRoot: DirNode, newRoot: DirNode): DirNode = with(SignatureIds()) {
             nodes.sortedBy(Node::name)
         }.apply { if (DEBUG) debug("<  $this") }
     }
-    return DirNode("", DirState.KeptDir, diffChildren(newRoot, "", 0))
+
+    DirNode("", DirState.KeptDir, diffChildren(newRoot, "", 0))
 }
