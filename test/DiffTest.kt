@@ -1,7 +1,10 @@
 package ch.softappeal.diff
 
+import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 private fun assertDiff(old: DirNode, new: DirNode, expected: String) {
     assertString(expected) { printNode(diff(old, new)) }
@@ -662,4 +665,231 @@ class DiffTest {
                     - `a` NewFile < `/d/a`
         """,
     )
+
+    @Test
+    fun keptDirectoryThatWasEmptyMatchesOtherDirectory() = assertDiff(
+        root {
+            dir("d")
+            dir("e") {
+                file("b", 2)
+            }
+        },
+        root {
+            dir("d") {
+                file("b", 2)
+            }
+            dir("e") {
+                file("b", 2)
+            }
+        },
+        """
+            - ``
+                - `d` < `/e`
+                    - `b` NewFile < `/e/b`
+        """,
+    )
+
+    @Test
+    fun fileToDirWithChildThatCopiesTheReplacedFile() = assertDiff(
+        root {
+            file("x", 1)
+            file("y", 2)
+        },
+        root {
+            dir("x") {
+                file("a", 1)
+                file("b", 3)
+            }
+            file("y", 2)
+        },
+        """
+            - ``
+                - `x` FileToDir
+                    - `a` NewFile < `/x`
+                    - `b` NewFile
+        """,
+    )
+
+    @Test
+    fun dirToFileThatMatchesFileOutsideRemovedDirectory() = assertDiff(
+        root {
+            dir("d") {
+                file("a", 1)
+            }
+            file("z", 5)
+        },
+        root {
+            file("d", 5)
+            file("z", 5)
+        },
+        """
+            - ``
+                - `d` DirToFile < `/z`
+                    - `a` DeletedFile
+        """,
+    )
+
+    @Test
+    fun nestedCopyOfUnchangedDirectory() = assertDiff(
+        root {
+            dir("a") {
+                dir("b") {
+                    file("f", 1)
+                }
+            }
+        },
+        root {
+            dir("a") {
+                dir("b") {
+                    file("f", 1)
+                }
+                dir("c") {
+                    file("f", 1)
+                }
+            }
+        },
+        """
+            - ``
+                - `a`
+                    - `c` NewDir < `/a/b`
+        """,
+    )
+
+    @Test
+    fun wideTree() {
+        fun tree(digestOfF1000: Byte) = DirNode("", DirState.DeletedDir, (0 until 2000).map {
+            FileNode(
+                "f${it.toString().padStart(4, '0')}",
+                FileState.DeletedFile,
+                Digest(byteArrayOf(if (it == 1000) digestOfF1000 else 0.toByte())),
+            )
+        })
+
+        val result = diff(tree(0), tree(5))
+        assertEquals("[f1000]", result.children.names())
+        assertEquals(FileState.ChangedFile, (result.children[0] as FileNode).state)
+        assertEquals(0, diff(tree(0), tree(0)).children.size)
+    }
+
+    @Test
+    fun deepTree() {
+        val depth = 200
+        fun tree(leafDigest: Byte): DirNode {
+            var node: Node = FileNode("f", FileState.DeletedFile, Digest(byteArrayOf(leafDigest)))
+            repeat(depth) { node = DirNode("d", DirState.DeletedDir, listOf(node)) }
+            return DirNode("", DirState.DeletedDir, listOf(node))
+        }
+
+        var node: Node = diff(tree(1), tree(2))
+        repeat(depth + 1) {
+            val dir = node as DirNode
+            assertEquals(DirState.KeptDir, dir.state)
+            assertEquals(1, dir.children.size)
+            node = dir.children[0]
+        }
+        assertEquals(FileState.ChangedFile, (node as FileNode).state)
+        assertEquals(0, diff(tree(1), tree(1)).children.size)
+    }
+
+    /**
+     * Applies the diff to the old tree and checks that the new tree results.
+     * Also checks that every reported copy source really has the same content as its target,
+     * that the diff of a tree with itself is empty, and that `check` in [diff] never fires.
+     */
+    @Test
+    fun randomTreesRoundTrip() {
+
+        fun randomChildren(random: Random, depth: Int): List<Node> =
+            listOf("a", "b", "c", "d").filter { random.nextInt(3) != 0 }.map { name -> // already sorted by name
+                if (depth > 0 && random.nextInt(2) == 0)
+                    DirNode(name, DirState.DeletedDir, randomChildren(random, depth - 1)) else
+                    FileNode(name, FileState.DeletedFile, Digest(byteArrayOf(random.nextInt(3).toByte())))
+            }
+
+        fun render(node: Node, diff: Boolean = false) = StringBuilder().also { it.printNode(node, diff) }.toString()
+
+        /** Maps every path below [node] to `D` for a directory (also empty ones) or to `F<digest>` for a file. */
+        fun flatten(node: DirNode, parent: Path = "", out: MutableMap<Path, String> = mutableMapOf()): MutableMap<Path, String> {
+            for (child in node.children) {
+                val path = child.path(parent)
+                when (child) {
+                    is FileNode -> out[path] = "F${child.digest}"
+                    is DirNode -> {
+                        out[path] = "D"
+                        flatten(child, path, out)
+                    }
+                }
+            }
+            return out
+        }
+
+        fun Map<Path, String>.subtree(path: Path) =
+            filterKeys { it == path || it.startsWith("$path$DIR_SEP") }.mapKeys { it.key.removePrefix(path) }
+
+        fun MutableMap<Path, String>.removeTree(path: Path) {
+            keys.removeAll { it == path || it.startsWith("$path$DIR_SEP") }
+        }
+
+        fun MutableMap<Path, String>.copyTree(path: Path, from: Map<Path, String>) =
+            putAll(from.subtree(path).mapKeys { path + it.key })
+
+        /** [newFlat] provides the content of new and changed nodes, because the diff doesn't contain digests. */
+        fun applyDiff(dir: DirNode, parent: Path, state: MutableMap<Path, String>, newFlat: Map<Path, String>) {
+            for (node in dir.children) {
+                val path = node.path(parent)
+                when (node) {
+                    is FileNode -> {
+                        state.removeTree(path)
+                        if (node.state != FileState.DeletedFile) state.copyTree(path, newFlat)
+                    }
+                    is DirNode -> when (node.state) {
+                        DirState.DeletedDir -> state.removeTree(path)
+                        DirState.DirToFile -> {
+                            state.removeTree(path)
+                            state.copyTree(path, newFlat)
+                        }
+                        DirState.NewDir, DirState.FileToDir -> {
+                            state.removeTree(path)
+                            if (node.children.isEmpty()) state.copyTree(path, newFlat) else { // empty: whole copy or empty dir
+                                state[path] = "D"
+                                applyDiff(node, path, state, newFlat)
+                            }
+                        }
+                        DirState.KeptDir -> applyDiff(node, path, state, newFlat)
+                    }
+                }
+            }
+        }
+
+        fun verifyCopies(dir: DirNode, parent: Path, oldFlat: Map<Path, String>, newFlat: Map<Path, String>, message: String) {
+            for (node in dir.children) {
+                val path = node.path(parent)
+                node.copiedPaths?.let { sources ->
+                    val expected = newFlat.subtree(path)
+                    assertTrue(expected.isNotEmpty(), "$message\ncopy target `$path` is not in new tree")
+                    assertTrue(sources.isNotEmpty(), "$message\nempty copy list at `$path`")
+                    for (source in sources) assertEquals(expected, oldFlat.subtree(source), "$message\ncopy `$source` -> `$path`")
+                }
+                if (node is DirNode) verifyCopies(node, path, oldFlat, newFlat, message)
+            }
+        }
+
+        repeat(5000) { seed ->
+            val random = Random(seed)
+            val old = DirNode("", DirState.DeletedDir, randomChildren(random, 3))
+            val new = DirNode("", DirState.DeletedDir, randomChildren(random, 3))
+            val message = "seed=$seed\nold:\n${render(old)}new:\n${render(new)}"
+
+            val result = diff(old, new)
+            val oldFlat = flatten(old)
+            val newFlat = flatten(new)
+            val state = oldFlat.toMutableMap()
+            applyDiff(result, "", state, newFlat)
+            assertEquals(newFlat, state, "$message\ndiff:\n${render(result, true)}")
+            verifyCopies(result, "", oldFlat, newFlat, "$message\ndiff:\n${render(result, true)}")
+
+            assertTrue(diff(old, old).children.isEmpty(), message)
+            assertTrue(diff(new, new).children.isEmpty(), message)
+        }
+    }
 }
