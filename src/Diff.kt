@@ -70,6 +70,8 @@ private const val DEBUG = false
  * Compares [oldRoot] with [newRoot] and returns a [DirNode] with the differences.
  * [Node.copiedPaths] is set accordingly if there are copied nodes.
  * Empty directories are ignored in [Node.copiedPaths] (they would otherwise match every other empty directory).
+ * An empty directory that is replaced by a file is reported as [DirState.DirToFile] without children.
+ * Only the structure and digests of [newRoot] are used; the states of its nodes are ignored.
  * Precondition: All the nodes of [oldRoot] have state deleted ([FileState.DeletedFile] or [DirState.DeletedDir]).
  */
 fun diff(oldRoot: DirNode, newRoot: DirNode): DirNode {
@@ -91,44 +93,37 @@ fun diff(oldRoot: DirNode, newRoot: DirNode): DirNode {
         return newDir.children.mapNotNull { new ->
             if (DEBUG) debug("mapNotNull.enter: new=$new")
             val path = new.path(parent)
+            val old = oldRoot.find(path)
 
             fun FileNode.diff(): Node? {
                 val newSignatureId: Id = with(signatureIds) { fileSignatureId() }
                 val oldSignatureId: Id? = oldPathMaps.filePathToSignatureId[path]
                 if (oldSignatureId == newSignatureId) return null // unchanged
                 return (
-                    if (oldPathMaps.dirPathToSignatureId[path] == null)
-                        FileNode(name, if (oldSignatureId == null) FileState.NewFile else FileState.ChangedFile) else
-                        DirNode(name, DirState.DirToFile, (oldRoot.find(path) as DirNode).children)
+                    if (old is DirNode)
+                        DirNode(name, DirState.DirToFile, old.children) else
+                        FileNode(name, if (oldSignatureId == null) FileState.NewFile else FileState.ChangedFile)
                     ).also { it.copiedPaths = oldPathMaps.fileSignatureIdToPaths[newSignatureId] }
             }
 
-            fun DirNode.diff(): DirNode? { // TODO: review
-                /*
-                - If the old tree has the same signature at the same path, it is unchanged. It is skipped, and so is everything under it.
-                - Otherwise, if the signature exists elsewhere in the old tree, it is a moved directory.
-                  It is emitted with movedPaths set to those old paths and no children.
-                - Otherwise, the walk descends into it.
-                  The directory is kept in the result only if something below it moved, and its movedPaths stays null.
-                */
-                val old = oldRoot.find(path)
+            fun DirNode.diff(): DirNode? {
                 val dirState = when {
                     old == null -> DirState.NewDir
                     oldPathMaps.filePathToSignatureId[path] != null -> DirState.FileToDir
                     else -> DirState.KeptDir
                 }
-                if (children.isEmpty()) return DirNode(
-                    name,
-                    dirState,
-                    if (dirState == DirState.NewDir) emptyList() else (old as DirNode).children.map { it },
-                ).let { if (it.state == DirState.KeptDir && it.children.isEmpty()) null else it }
+                if (children.isEmpty()) return DirNode(name, dirState, (old as? DirNode)?.children ?: emptyList())
+                    .run { if (state == DirState.KeptDir && children.isEmpty()) null else this }
                 val newSignatureId: Id = with(signatureIds) { dirSignatureId() }
                 val oldSignatureId: Id? = oldPathMaps.dirPathToSignatureId[path]
                 if (oldSignatureId == newSignatureId) return null // unchanged
                 val copiedPaths: List<Path>? = oldPathMaps.dirSignatureIdToPaths[newSignatureId]
-                if (copiedPaths != null) return DirNode(name, dirState, emptyList()).also { it.copiedPaths = copiedPaths }
-                val diffChildren = diffChildren(this, path, debugIndent + 1) // TODO: if is never taken, add testcase
-                return if (diffChildren.isEmpty()) null else DirNode(name, dirState, diffChildren)
+                // for a new directory, the copy covers the whole content; a kept directory must also list its own changes
+                if (copiedPaths != null && dirState != DirState.KeptDir) return DirNode(name, dirState, emptyList())
+                    .also { it.copiedPaths = copiedPaths }
+                val diffChildren = diffChildren(this, path, debugIndent + 1)
+                check(diffChildren.isNotEmpty()) // signatures differ, so at least one child differs
+                return DirNode(name, dirState, diffChildren).also { it.copiedPaths = copiedPaths }
             }
 
             when (new) {
