@@ -79,7 +79,6 @@ enum class FileState {
 
 /**
  * A file.
- * @property state see [FileState]
  * @property digest content of the file; [diff] requires it to be non-empty
  */
 class FileNode(name: String, val state: FileState, var digest: Digest) : Node(name) {
@@ -94,7 +93,10 @@ enum class DirState {
     /** The directory exists only in the new tree. */
     NewDir,
 
-    /** The directory exists only in the old tree. Every directory of the old tree given to [diff] must have this state. */
+    /**
+     * The directory exists only in the old tree. Every directory of the old tree given to [diff] must have this state.
+     * In the result of [diff] it has no children unless `expandDeleted` is set.
+     */
     DeletedDir,
 
     /** The directory exists in both trees; its [DirNode.children] contain the differences. */
@@ -103,7 +105,7 @@ enum class DirState {
     /** A file in the old tree has been replaced by a directory in the new tree. */
     FileToDir,
 
-    /** A directory in the old tree has been replaced by a file in the new tree; the children are the old ones. */
+    /** A directory in the old tree has been replaced by a file in the new tree; [diff] reports it without children unless `expandDeleted`. */
     DirToFile,
 }
 
@@ -120,7 +122,6 @@ private fun List<Node>.isStrictSortedByName(): Boolean {
 
 /**
  * A directory.
- * @property state see [DirState]
  * @property children strictly sorted by [Node.name] (so names are unique); the names must not be empty
  */
 class DirNode(name: String, val state: DirState, val children: List<Node>) : Node(name) {
@@ -145,7 +146,6 @@ class DirNode(name: String, val state: DirState, val children: List<Node>) : Nod
  * With [diff] the state is printed (not for [DirState.KeptDir]) and the digest of files is omitted.
  * Without [diff] no state is printed but the digest of files is.
  * The list of [Node.copiedPaths] is printed in both modes if present.
- * @param indent indentation level of [node]
  */
 fun Appendable.printNode(node: Node, diff: Boolean = true, indent: Int = 0) {
     with(node) {

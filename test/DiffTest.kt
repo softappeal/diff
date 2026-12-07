@@ -6,8 +6,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-private fun assertDiff(old: DirNode, new: DirNode, expected: String) {
-    assertString(expected) { printNode(diff(old, new)) }
+private fun assertDiff(old: DirNode, new: DirNode, expected: String, expandDeleted: Boolean = false) {
+    assertString(expected) { printNode(diff(old, new, expandDeleted)) }
 }
 
 class DiffTest {
@@ -65,7 +65,6 @@ class DiffTest {
         """
             - ``
                 - `a` DeletedDir
-                    - `x` DeletedFile
                 - `n` NewDir
                     - `x` NewDir < `/a`
         """,
@@ -145,7 +144,6 @@ class DiffTest {
                 - `d` < `/d/x`
                     - `a` NewFile < `/d/x/a`
                     - `x` DeletedDir
-                        - `a` DeletedFile
         """,
     )
 
@@ -283,9 +281,6 @@ class DiffTest {
         """
             - ``
                 - `dir1` DeletedDir
-                    - `dir2` DeletedDir
-                        - `file2` DeletedFile
-                    - `file1` DeletedFile
                 - `file0` DeletedFile
         """,
     )
@@ -373,16 +368,9 @@ class DiffTest {
         """
             - ``
                 - `dir` DeletedDir
-                    - `toBeMoved` DeletedDir
-                        - `a` DeletedFile
-                        - `dir` DeletedDir
-                            - `b` DeletedFile
                 - `newDir` NewDir
                 - `renamed` NewDir < `/dir/toBeMoved` `/toBeMoved`
                 - `toBeMoved` DeletedDir
-                    - `a` DeletedFile
-                    - `dir` DeletedDir
-                        - `b` DeletedFile
         """,
     )
 
@@ -457,6 +445,121 @@ class DiffTest {
     )
 
     @Test
+    fun deletedDirectoryInsideKeptDirectoryThatBecomesEmpty() = assertDiff(
+        root {
+            dir("d") {
+                dir("sub") {
+                    file("a", 1)
+                }
+                file("b", 2)
+            }
+        },
+        root {
+            dir("d")
+        },
+        """
+            - ``
+                - `d`
+                    - `b` DeletedFile
+                    - `sub` DeletedDir
+        """,
+    )
+
+    @Test
+    fun expandedDeletedTree() = assertDiff(
+        root {
+            dir("dir1") {
+                dir("dir2") {
+                    file("file2", 2)
+                }
+                file("file1", 1)
+            }
+            file("file0", 0)
+        },
+        root {
+        },
+        """
+            - ``
+                - `dir1` DeletedDir
+                    - `dir2` DeletedDir
+                        - `file2` DeletedFile
+                    - `file1` DeletedFile
+                - `file0` DeletedFile
+        """,
+        expandDeleted = true,
+    )
+
+    @Test
+    fun expandedDirToFile() = assertDiff(
+        root {
+            dir("dir") {
+                dir("deletedDir") {
+                    file("deletedFile", 10)
+                }
+                file("dir-file", 1)
+            }
+        },
+        root {
+            file("dir", 1)
+        },
+        """
+            - ``
+                - `dir` DirToFile < `/dir/dir-file`
+                    - `deletedDir` DeletedDir
+                        - `deletedFile` DeletedFile
+                    - `dir-file` DeletedFile
+        """,
+        expandDeleted = true,
+    )
+
+    @Test
+    fun expandedDeletedDirectoryInsideKeptDirectoryThatBecomesEmpty() = assertDiff(
+        root {
+            dir("d") {
+                dir("sub") {
+                    file("a", 1)
+                }
+                file("b", 2)
+            }
+        },
+        root {
+            dir("d")
+        },
+        """
+            - ``
+                - `d`
+                    - `b` DeletedFile
+                    - `sub` DeletedDir
+                        - `a` DeletedFile
+        """,
+        expandDeleted = true,
+    )
+
+    @Test
+    fun expandedMovedDirectoryKeepsCopyInfo() = assertDiff(
+        root {
+            dir("d") {
+                file("a", 1)
+                dir("e")
+            }
+        },
+        root {
+            dir("d2") {
+                file("a", 1)
+                dir("e")
+            }
+        },
+        """
+            - ``
+                - `d` DeletedDir
+                    - `a` DeletedFile
+                    - `e` DeletedDir
+                - `d2` NewDir < `/d`
+        """,
+        expandDeleted = true,
+    )
+
+    @Test
     fun emptyOldTree2() = assertDiff(
         root {
             dir("dir1") {
@@ -520,7 +623,6 @@ class DiffTest {
         """
             - ``
                 - `old` DeletedDir
-                    - `a` DeletedFile
                 - `x` FileToDir < `/old`
         """,
     )
@@ -542,10 +644,6 @@ class DiffTest {
         """
             - ``
                 - `dir` DirToFile < `/dir/dir-file`
-                    - `deletedDir` DeletedDir
-                        - `deletedFile` DeletedFile
-                    - `deletedFile` DeletedFile
-                    - `dir-file` DeletedFile
         """,
     )
 
@@ -573,7 +671,6 @@ class DiffTest {
                     - `f` DeletedFile
                     - `f2` NewFile < `/keep/f`
                     - `sub` DeletedDir
-                        - `g` DeletedFile
                     - `sub2` NewDir < `/keep/sub`
         """,
     )
@@ -637,8 +734,6 @@ class DiffTest {
         """
             - ``
                 - `d` DeletedDir
-                    - `a` DeletedFile
-                    - `e` DeletedDir
                 - `d2` NewDir < `/d`
         """,
     )
@@ -659,8 +754,6 @@ class DiffTest {
         """
             - ``
                 - `d` DeletedDir
-                    - `a` DeletedFile
-                    - `e` DeletedDir
                 - `d2` NewDir
                     - `a` NewFile < `/d/a`
         """,
@@ -725,7 +818,6 @@ class DiffTest {
         """
             - ``
                 - `d` DirToFile < `/z`
-                    - `a` DeletedFile
         """,
     )
 
@@ -874,19 +966,34 @@ class DiffTest {
             }
         }
 
+        /** Without `expandDeleted`, deleted directories and [DirState.DirToFile] nodes have no children. */
+        fun assertNoDeletedChildren(dir: DirNode, message: String) {
+            for (node in dir.children) {
+                if (node !is DirNode) continue
+                if (node.state == DirState.DeletedDir || node.state == DirState.DirToFile)
+                    assertTrue(node.children.isEmpty(), "$message\n`${node.name}` has children")
+                else
+                    assertNoDeletedChildren(node, message)
+            }
+        }
+
         repeat(5000) { seed ->
             val random = Random(seed)
             val old = DirNode("", DirState.DeletedDir, randomChildren(random, 3))
             val new = DirNode("", DirState.DeletedDir, randomChildren(random, 3))
             val message = "seed=$seed\nold:\n${render(old)}new:\n${render(new)}"
 
-            val result = diff(old, new)
             val oldFlat = flatten(old)
             val newFlat = flatten(new)
-            val state = oldFlat.toMutableMap()
-            applyDiff(result, "", state, newFlat)
-            assertEquals(newFlat, state, "$message\ndiff:\n${render(result, true)}")
-            verifyCopies(result, "", oldFlat, newFlat, "$message\ndiff:\n${render(result, true)}")
+            for (expandDeleted in listOf(false, true)) {
+                val result = diff(old, new, expandDeleted)
+                val state = oldFlat.toMutableMap()
+                applyDiff(result, "", state, newFlat)
+                val info = "$message\nexpandDeleted=$expandDeleted\ndiff:\n${render(result, true)}"
+                assertEquals(newFlat, state, info)
+                verifyCopies(result, "", oldFlat, newFlat, info)
+                if (!expandDeleted) assertNoDeletedChildren(result, info)
+            }
 
             assertTrue(diff(old, old).children.isEmpty(), message)
             assertTrue(diff(new, new).children.isEmpty(), message)

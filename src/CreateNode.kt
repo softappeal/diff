@@ -12,12 +12,13 @@ import kotlin.io.path.isSymbolicLink
 import kotlin.io.path.name
 import kotlin.io.path.readBytes
 
-fun createNode(root: Path, digestAlgorithm: String) = runBlocking(Dispatchers.Default) {
-    fun DirNode(name: String, parent: Path): DirNode = DirNode(
+/** Creates a node tree from the filesystem starting at [rootDir]. */
+fun createNode(rootDir: Path, digestAlgorithm: String) = runBlocking(Dispatchers.Default) {
+    fun DirNode(name: String, parentDir: Path): DirNode = DirNode(
         name,
         DirState.DeletedDir,
         buildList {
-            Files.newDirectoryStream(Path(parent)).forEach { path ->
+            Files.newDirectoryStream(Path(parentDir)).forEach { path ->
                 require(!path.isSymbolicLink()) { "path '$path' is a symbolic link" }
                 add(when {
                     path.isRegularFile() -> FileNode(path.name, FileState.DeletedFile).apply {
@@ -29,5 +30,5 @@ fun createNode(root: Path, digestAlgorithm: String) = runBlocking(Dispatchers.De
             }
         }.sortedBy(Node::name),
     )
-    DirNode("", root)
+    DirNode("", rootDir)
 }

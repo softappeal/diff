@@ -7,7 +7,7 @@ import kotlin.test.Test
 private const val SNAPSHOT = "build/snapshot.ser"
 
 private fun assertScript(expected: String) {
-    assertString(expected) { script(TEST_DATA, "SHA3-256", SNAPSHOT) }
+    assertString(expected) { script(TEST_RESOURCES, "SHA3-256", SNAPSHOT) }
 }
 
 class MainTest {
