@@ -12,7 +12,7 @@ class SerializeTest {
     fun serializer() {
         assertEquals(
             toString { printNode(TestRoot) },
-            toString { printNode(TestRoot.toByteArray().fromByteArray(1)) },
+            toString { printNode(TestRoot.toByteArray().fromByteArray()) },
         )
     }
 

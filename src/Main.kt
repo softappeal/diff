@@ -1,28 +1,36 @@
 package ch.softappeal.diff
 
-import java.security.MessageDigest
 import kotlin.io.path.Path
-import kotlin.io.path.notExists
 import kotlin.io.path.readBytes
-import kotlin.io.path.writeBytes
 
-fun Appendable.script(root: Path, digest: String, snapshot: Path) {
-    appendLine("diff ${Node::class.java.`package`.implementationVersion}")
-    val newNode = createNode(root, digest)
-    printDuplicates(newNode)
-    val snapshotPath = Path(snapshot)
-    if (snapshotPath.notExists()) {
-        appendLine("- node")
-        printNode(newNode, false, 1)
-    } else {
-        val oldNode = snapshotPath.readBytes().fromByteArray(MessageDigest.getInstance(digest).digestLength)
-        appendLine("- diff")
-        printNode(diff(oldNode, newNode), indent = 1)
-    }
-    snapshotPath.writeBytes(newNode.toByteArray())
-}
+private fun DirNode.writeToStdOut() = System.out.writeBytes(toByteArray())
+private fun readFromStdIn() = System.`in`.readAllBytes().fromByteArray()
+private fun Path.readFromFile() = Path(this).readBytes().fromByteArray()
+
+private val InvalidUsage = IllegalArgumentException(
+    """
+
+
+        Command Line Interface:
+            'create' rootDirectory digestAlgorithm > snapshot
+            'print' < snapshot
+            'duplicates' < snapshot
+            ( 'diff' | 'diffExpDel' ) oldSnapshot < newSnapshot
+            
+    """.trimIndent()
+)
 
 fun main(vararg args: String) {
-    if (args.size != 3) throw IllegalArgumentException("usage: root digest snapshot")
-    System.out.script(args[0], args[1], args[2])
+    if (args.isEmpty()) throw InvalidUsage
+    val command = args[0]
+    if (command != "create") println("diff ${Node::class.java.`package`.implementationVersion}: $command")
+    when {
+        command == "create" && args.size == 3 -> createNode(rootDir = args[1], digestAlgorithm = args[2]).writeToStdOut()
+        command == "print" && args.size == 1 -> System.out.printNode(readFromStdIn(), diff = false)
+        command == "duplicates" && args.size == 1 -> System.out.printDuplicates(readFromStdIn())
+        (command == "diff" || command == "diffExpDel") && args.size == 2 -> System.out.printNode(
+            diff(oldRoot = args[1].readFromFile(), newRoot = readFromStdIn(), expandDeleted = command == "diffExpDel")
+        )
+        else -> throw InvalidUsage
+    }
 }

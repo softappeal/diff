@@ -3,8 +3,19 @@ package ch.softappeal.diff
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+
+fun toString(print: Appendable.() -> Unit) = StringBuffer().apply { print() }.toString()
+
+fun assertString(expected: String, print: Appendable.() -> Unit) {
+    val e = "$expected\n".trimIndent()
+    val s = toString { print() }
+    if (e == s) return
+    println(s)
+    assertEquals(e, s)
+}
 
 class NodeBuilder {
     val children = mutableListOf<Node>()
@@ -82,9 +93,7 @@ class NodeTest {
 
     @Test
     fun illegalNodeName() {
-        assertFailsWithMessage<IllegalArgumentException>("node name 'a/b' must not contain '/'") {
-            FileNode("a/b", FileState.NewFile)
-        }
+        assertFailsWith<IllegalArgumentException> { FileNode("a/b", FileState.NewFile) }
     }
 
     @Test

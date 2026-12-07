@@ -12,6 +12,7 @@ fun DirNode.toByteArray(): ByteArray {
         when (this) {
             is FileNode -> {
                 writer.writeByte(FILE_NODE)
+                writer.writeVarInt(digest.bytes.size)
                 writer.writeByteArray(digest.bytes)
             }
             is DirNode -> {
@@ -25,11 +26,11 @@ fun DirNode.toByteArray(): ByteArray {
     return writer.toByteArray()
 }
 
-fun ByteArray.fromByteArray(digestLength: Int): DirNode {
+fun ByteArray.fromByteArray(): DirNode {
     fun Reader.read(): Node {
         val name = readByteArray(readVarInt()).decodeToString(throwOnInvalidSequence = true)
         return when (readByte()) {
-            FILE_NODE -> FileNode(name, FileState.DeletedFile, Digest(readByteArray(digestLength)))
+            FILE_NODE -> FileNode(name, FileState.DeletedFile, Digest(readByteArray(readVarInt())))
             DIR_NODE -> DirNode(name, DirState.DeletedDir, List(readVarInt()) { read() })
             else -> error("")
         }
