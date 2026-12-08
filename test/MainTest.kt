@@ -19,8 +19,8 @@ private fun assertTool(expected: String, expandDeleted: Boolean = false) {
 class MainTest {
     @Test
     fun toolFailed() {
-        assertFailsWith<IllegalArgumentException> { StringBuffer().tool() }
-        assertFailsWith<IllegalArgumentException> { StringBuffer().tool("dummy", "dummy", "dummy", "dummy") }
+        assertFailsWith<IllegalArgumentException> { StringBuilder().tool() }
+        assertFailsWith<IllegalArgumentException> { StringBuilder().tool("dummy", "dummy", "dummy", "dummy") }
     }
 
     @Test

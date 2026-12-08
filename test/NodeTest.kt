@@ -7,7 +7,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
-fun toString(print: Appendable.() -> Unit) = StringBuffer().apply { print() }.toString()
+fun toString(print: Appendable.() -> Unit) = StringBuilder().apply { print() }.toString()
 
 fun assertString(expected: String, print: Appendable.() -> Unit) {
     val e = "$expected\n".trimIndent()
