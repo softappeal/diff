@@ -5,6 +5,7 @@ import kotlin.io.path.deleteIfExists
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
+private const val TEST_RESOURCES = "testResources"
 private const val SNAPSHOT = "build/snapshot"
 
 private fun assertTool(expected: String, expandDeleted: Boolean = false) {
