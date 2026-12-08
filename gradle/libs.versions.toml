@@ -2,11 +2,13 @@
 
 kotlin     = "2.5.0"      # https://github.com/JetBrains/kotlin
 coroutines = "1.11.0"     # https://github.com/Kotlin/kotlinx.coroutines
+okio       = "3.18.2"     # https://github.com/lysine-dev/okio
 boot       = "4.2.0"      # https://github.com/spring-projects/spring-boot
 
 [libraries]
 
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 
 [plugins]
 

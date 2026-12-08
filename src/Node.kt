@@ -17,14 +17,20 @@ class Digest(val bytes: ByteArray) {
 // placeholder for nodes without content (e.g. results of diff); not accepted as input of diff
 private val NO_DIGEST = Digest(byteArrayOf())
 
-/** Separator of the node names in a [Path]. Must not occur in a [Node.name]. */
+/** Separator of the node names in a [NodePath]. Must not occur in a [Node.name]. */
 const val DIR_SEP = '/'
 
 /**
- * Path of a node below the root, built by [path]: every node name is preceded by [DIR_SEP], e.g. `/dir/file`.
+ * Path of a node below the root, built by [append]: every node name is preceded by [DIR_SEP], e.g. `/dir/file`.
  * The path of the root itself is the empty string.
  */
-typealias Path = String
+typealias NodePath = String
+
+/** Gets the last component of a [NodePath]. */
+fun NodePath.name(): String = substring(lastIndexOf(DIR_SEP) + 1)
+
+/** Appends [Node.name] (the root has the path `""`). */
+fun NodePath.append(node: Node): NodePath = "$this$DIR_SEP${node.name}"
 
 /**
  * Node of a file tree: either a [FileNode] or a [DirNode].
@@ -39,14 +45,14 @@ sealed class Node(val name: String) {
      * Only set by [diff]: the paths in the old tree whose content is identical to the content of this node.
      * `null` means that there is no such path.
      */
-    var copiedPaths: List<Path>? = null
+    var copiedPaths: List<NodePath>? = null
 
     /**
      * Returns the node at [path] relative to this node or `null` if there is none.
      * Empty path segments are ignored, so `""`, `"/"` and `"a//b"` are valid; a leading [DIR_SEP] is optional.
      * Returns `null` if a segment other than the last one is not a [DirNode].
      */
-    fun find(path: Path): Node? {
+    fun find(path: NodePath): Node? {
         var node = this
         for (p in path.split(DIR_SEP)) {
             if (p.isEmpty()) continue
@@ -61,9 +67,6 @@ sealed class Node(val name: String) {
 
 /** Returns the names of the nodes as a string, e.g. `[a, b]`; useful for debugging. */
 fun List<Node>.names() = map(Node::name).toString()
-
-/** Returns the path of this node if its parent has the path [parent] (the root has the path `""`). */
-fun Node.path(parent: Path): Path = "$parent$DIR_SEP$name"
 
 /** State of a [FileNode]; in a diff relative to the old tree. */
 enum class FileState {

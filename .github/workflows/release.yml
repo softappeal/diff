@@ -6,6 +6,9 @@ jobs:
     secrets: inherit
     with:
       run: |
-        ./gradlew build -Pversion=`git describe`
-        cp build/libs/diff-`git describe`.jar diff.jar
-        gh release create `git describe` diff.jar
+        version=$(git describe)
+        sed -i "" "s/<unknown>/$version/g" src/Main.kt test/MainTest.kt
+        ./gradlew build -Pversion=$version
+        cp build/libs/diff-$version.jar diff.jar
+        cp build/bin/macosArm64/releaseExecutable/diff.kexe diff-macosArm64.kexe
+        gh release create $version diff.jar diff-macosArm64.kexe

@@ -901,9 +901,13 @@ class DiffTest {
         fun render(node: Node, diff: Boolean = false) = StringBuilder().also { it.printNode(node, diff) }.toString()
 
         /** Maps every path below [node] to `D` for a directory (also empty ones) or to `F<digest>` for a file. */
-        fun flatten(node: DirNode, parent: Path = "", out: MutableMap<Path, String> = mutableMapOf()): MutableMap<Path, String> {
+        fun flatten(
+            node: DirNode,
+            parent: NodePath = "",
+            out: MutableMap<NodePath, String> = mutableMapOf(),
+        ): MutableMap<NodePath, String> {
             for (child in node.children) {
-                val path = child.path(parent)
+                val path = parent.append(child)
                 when (child) {
                     is FileNode -> out[path] = "F${child.digest}"
                     is DirNode -> {
@@ -915,20 +919,20 @@ class DiffTest {
             return out
         }
 
-        fun Map<Path, String>.subtree(path: Path) =
+        fun Map<NodePath, String>.subtree(path: NodePath) =
             filterKeys { it == path || it.startsWith("$path$DIR_SEP") }.mapKeys { it.key.removePrefix(path) }
 
-        fun MutableMap<Path, String>.removeTree(path: Path) {
+        fun MutableMap<NodePath, String>.removeTree(path: NodePath) {
             keys.removeAll { it == path || it.startsWith("$path$DIR_SEP") }
         }
 
-        fun MutableMap<Path, String>.copyTree(path: Path, from: Map<Path, String>) =
+        fun MutableMap<NodePath, String>.copyTree(path: NodePath, from: Map<NodePath, String>) =
             putAll(from.subtree(path).mapKeys { path + it.key })
 
         /** [newFlat] provides the content of new and changed nodes, because the diff doesn't contain digests. */
-        fun applyDiff(dir: DirNode, parent: Path, state: MutableMap<Path, String>, newFlat: Map<Path, String>) {
+        fun applyDiff(dir: DirNode, parent: NodePath, state: MutableMap<NodePath, String>, newFlat: Map<NodePath, String>) {
             for (node in dir.children) {
-                val path = node.path(parent)
+                val path = parent.append(node)
                 when (node) {
                     is FileNode -> {
                         state.removeTree(path)
@@ -953,9 +957,15 @@ class DiffTest {
             }
         }
 
-        fun verifyCopies(dir: DirNode, parent: Path, oldFlat: Map<Path, String>, newFlat: Map<Path, String>, message: String) {
+        fun verifyCopies(
+            dir: DirNode,
+            parent: NodePath,
+            oldFlat: Map<NodePath, String>,
+            newFlat: Map<NodePath, String>,
+            message: String,
+        ) {
             for (node in dir.children) {
-                val path = node.path(parent)
+                val path = parent.append(node)
                 node.copiedPaths?.let { sources ->
                     val expected = newFlat.subtree(path)
                     assertTrue(expected.isNotEmpty(), "$message\ncopy target `$path` is not in new tree")

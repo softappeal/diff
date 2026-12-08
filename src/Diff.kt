@@ -45,16 +45,16 @@ private class SignatureIds {
  * and would match each other (but they are part of the signature of their non-empty parent).
  */
 private class PathMaps(root: DirNode, signatureIds: SignatureIds) {
-    val fileSignatureIdToPaths = mutableMapOf<Id, MutableList<Path>>()
-    val filePathToSignatureId = mutableMapOf<Path, Id>()
+    val fileSignatureIdToPaths = mutableMapOf<Id, MutableList<NodePath>>()
+    val filePathToSignatureId = mutableMapOf<NodePath, Id>()
 
-    val dirSignatureIdToPaths = mutableMapOf<Id, MutableList<Path>>()
-    val dirPathToSignatureId = mutableMapOf<Path, Id>()
+    val dirSignatureIdToPaths = mutableMapOf<Id, MutableList<NodePath>>()
+    val dirPathToSignatureId = mutableMapOf<NodePath, Id>()
 
     init {
-        fun SignatureIds.mapChildren(dirNode: DirNode, parent: Path) {
+        fun SignatureIds.mapChildren(dirNode: DirNode, parent: NodePath) {
             for (node in dirNode.children) {
-                val path = node.path(parent)
+                val path = parent.append(node)
                 when (node) {
                     is FileNode -> {
                         val signatureId = node.fileSignatureId()
@@ -147,12 +147,12 @@ fun diff(oldRoot: DirNode, newRoot: DirNode, expandDeleted: Boolean = false): Di
     val oldPathMaps = PathMaps(oldRoot, signatureIds)
 
     // `oldDir` is the node of the old tree at `parent`; it's passed down to avoid searching from the root each time
-    fun diffChildren(newDir: DirNode, oldDir: DirNode?, parent: Path, debugIndent: Int): List<Node> {
+    fun diffChildren(newDir: DirNode, oldDir: DirNode?, parent: NodePath, debugIndent: Int): List<Node> {
         fun debug(message: String) = println("${"|   ".repeat(debugIndent)}$message")
         if (DEBUG) debug("diffChildren.enter: parent=`$parent` newDir=$newDir")
         return newDir.children.mapNotNull { new ->
             if (DEBUG) debug("mapNotNull.enter: new=$new")
-            val path = new.path(parent)
+            val path = parent.append(new)
             val old = oldDir?.findChild(new.name)
 
             fun FileNode.diff(): Node? {
@@ -180,7 +180,7 @@ fun diff(oldRoot: DirNode, newRoot: DirNode, expandDeleted: Boolean = false): Di
                 val newSignatureId: Id = with(signatureIds) { dirSignatureId() }
                 val oldSignatureId: Id? = oldPathMaps.dirPathToSignatureId[path]
                 if (oldSignatureId == newSignatureId) return null // unchanged
-                val copiedPaths: List<Path>? = oldPathMaps.dirSignatureIdToPaths[newSignatureId]
+                val copiedPaths: List<NodePath>? = oldPathMaps.dirSignatureIdToPaths[newSignatureId]
                 // for a new directory, the copy covers the whole content; a kept directory must also list its own changes
                 if (copiedPaths != null && dirState != DirState.KeptDir) return DirNode(name, dirState, emptyList())
                     .also { it.copiedPaths = copiedPaths }

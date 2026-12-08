@@ -1,7 +1,5 @@
 package ch.softappeal.diff
 
-import kotlin.io.path.Path
-import kotlin.io.path.deleteIfExists
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
@@ -11,9 +9,9 @@ private const val SNAPSHOT = "build/snapshot"
 private fun assertTool(expected: String, expandDeleted: Boolean = false) {
     assertString(expected) {
         if (expandDeleted)
-            tool(TEST_RESOURCES, "SHA3-256", SNAPSHOT, "--expand-deleted")
+            tool(TEST_RESOURCES, "SHA-256", SNAPSHOT, "--expand-deleted")
         else
-            tool(TEST_RESOURCES, "SHA3-256", SNAPSHOT)
+            tool(TEST_RESOURCES, "SHA-256", SNAPSHOT)
     }
 }
 
@@ -26,35 +24,38 @@ class MainTest {
 
     @Test
     fun toolOk() {
-        Path(SNAPSHOT).deleteIfExists()
+        val snapshot = FilePath(SNAPSHOT)
+        if (snapshot.exists()) snapshot.delete()
         assertTool(
             """
 
-                diff null
-
-                - duplicates
-                    - `+eLqqkLZ/p5VipuO8b82bxkKrKqDutJkHuEG6QQQluQ=`
+                diff <unknown>
+                
+                - duplicates:
+                    - `X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=`
                         - `/a.txt`
                         - `/d/a.txt`
-
+                
+                snapshot:
                 - ``
-                    - `a.txt` `+eLqqkLZ/p5VipuO8b82bxkKrKqDutJkHuEG6QQQluQ=`
+                    - `a.txt` `X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=`
                     - `d`
-                        - `a.txt` `+eLqqkLZ/p5VipuO8b82bxkKrKqDutJkHuEG6QQQluQ=`
-                        - `b.txt` `Z7F2cFtGIGYUIZ9HoFrueuaj7b6FC7viFMU2uYmupNI=`
+                        - `a.txt` `X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=`
+                        - `b.txt` `a4ayc/80/OGda4BO/1o/V0etpOqiLx1JwB5S3beHW0s=`
 
             """
         )
         assertTool(
             """
 
-                diff null
-
-                - duplicates
-                    - `+eLqqkLZ/p5VipuO8b82bxkKrKqDutJkHuEG6QQQluQ=`
+                diff <unknown>
+                
+                - duplicates:
+                    - `X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=`
                         - `/a.txt`
                         - `/d/a.txt`
-
+                
+                changes:
                 - ``
 
             """
@@ -62,13 +63,14 @@ class MainTest {
         assertTool(
             """
 
-                diff null
-
-                - duplicates
-                    - `+eLqqkLZ/p5VipuO8b82bxkKrKqDutJkHuEG6QQQluQ=`
+                diff <unknown>
+                
+                - duplicates:
+                    - `X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=`
                         - `/a.txt`
                         - `/d/a.txt`
-
+                
+                changes:
                 - ``
 
             """,

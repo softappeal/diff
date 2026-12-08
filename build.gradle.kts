@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.springframework.boot.gradle.tasks.bundling.BootJar
 
 plugins {
@@ -9,18 +10,37 @@ repositories {
     mavenCentral()
 }
 
+fun KotlinNativeTarget.binaries() {
+    binaries {
+        executable(listOf(RELEASE)) {
+            entryPoint = "ch.softappeal.diff.main"
+        }
+    }
+}
+
 kotlin {
+
     jvm()
-    wasmJs { nodejs() }
-    // macosArm64()
+
+    macosArm64 { binaries() }
+    // linuxX64 { binaries() }
+    // linuxArm64 { binaries() }
+    // mingwX64 { binaries() }
+
     sourceSets {
         commonMain {
             kotlin.srcDir("src")
+            dependencies {
+                implementation(libs.coroutines.core)
+            }
         }
         jvmMain {
             kotlin.srcDir("src@jvm")
+        }
+        nativeMain {
+            kotlin.srcDir("src@native")
             dependencies {
-                implementation(libs.coroutines.core)
+                implementation(libs.okio)
             }
         }
         commonTest {
@@ -29,15 +49,14 @@ kotlin {
                 implementation(kotlin("test"))
             }
         }
-        jvmTest {
-            kotlin.srcDir("test@jvm")
-        }
     }
+
     compilerOptions {
         extraWarnings.set(true)
         freeCompilerArgs.add("-Xname-based-destructuring=complete")
         allWarningsAsErrors.set(true)
     }
+
 }
 
 val bootJar = tasks.register<BootJar>("bootJar") {

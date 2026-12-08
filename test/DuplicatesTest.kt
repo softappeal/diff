@@ -21,7 +21,7 @@ class DuplicatesTest {
     fun duplicates() {
         assertString(
             """
-                - duplicates
+                - duplicates:
                     - `AQ==`
                         - `/a1`
                         - `/dir/a2`
