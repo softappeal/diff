@@ -21,13 +21,15 @@ class DuplicatesTest {
     fun duplicates() {
         assertString(
             """
-                - `AQ==`
-                    - `/a1`
-                    - `/dir/a2`
-                    - `/dir/a3`
-                - `Ag==`
-                    - `/b1`
-                    - `/dir/b2`
+                - duplicates
+                    - `AQ==`
+                        - `/a1`
+                        - `/dir/a2`
+                        - `/dir/a3`
+                    - `Ag==`
+                        - `/b1`
+                        - `/dir/b2`
+
             """
         ) { printDuplicates(TestRoot) }
     }
