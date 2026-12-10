@@ -6,7 +6,7 @@ import okio.Path.Companion.toPath
 
 actual fun DigestAlgorithm(name: String) = object : DigestAlgorithm {
     init {
-        require(name == "SHA-256") { "only digest algorithm 'SHA-256' is supported" }
+        require(name == "SHA-256") { "only digest algorithm `SHA-256` is supported" }
     }
 
     override val length get() = 32
@@ -15,15 +15,14 @@ actual fun DigestAlgorithm(name: String) = object : DigestAlgorithm {
 
 private val FS = FileSystem.SYSTEM
 
-actual fun FilePath(path: NodePath): FilePath = object : FilePath {
-    override val name get() = path.name()
+actual fun filePath(path: NodePath): FilePath = object : FilePath(path) {
     private val filePath = path.toPath()
     override fun exists() = FS.exists(filePath)
     override fun delete() = FS.delete(filePath)
-    override fun isFile() = FS.metadata(filePath).isRegularFile
-    override fun isDir() = FS.metadata(filePath).isDirectory
+    override fun isFile() = FS.metadata(filePath).run { isRegularFile && symlinkTarget == null }
+    override fun isDir() = FS.metadata(filePath).run { isDirectory && symlinkTarget == null }
     override fun readBytes() = FS.read(filePath) { readByteArray() }
     override fun writeBytes(bytes: ByteArray): Unit = FS.write(filePath) { write(bytes) }
     override fun forEachEntry(entry: (path: FilePath) -> Unit) =
-        FS.list(filePath).forEach { entry(FilePath(it.toString())) }
+        FS.list(filePath).forEach { entry(filePath(it.toString())) }
 }

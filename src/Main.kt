@@ -11,18 +11,19 @@ interface DigestAlgorithm {
 
 expect fun DigestAlgorithm(name: String): DigestAlgorithm
 
-interface FilePath {
-    val name: String
-    fun exists(): Boolean
-    fun delete()
-    fun isFile(): Boolean
-    fun isDir(): Boolean
-    fun readBytes(): ByteArray
-    fun writeBytes(bytes: ByteArray)
-    fun forEachEntry(entry: (path: FilePath) -> Unit)
+abstract class FilePath(private val path: NodePath) {
+    override fun toString() = path
+    val name get() = path.name()
+    abstract fun exists(): Boolean
+    abstract fun delete()
+    abstract fun isFile(): Boolean
+    abstract fun isDir(): Boolean
+    abstract fun readBytes(): ByteArray
+    abstract fun writeBytes(bytes: ByteArray)
+    abstract fun forEachEntry(entry: (path: FilePath) -> Unit)
 }
 
-expect fun FilePath(path: NodePath): FilePath
+expect fun filePath(path: NodePath): FilePath
 
 private const val VERSION = "<unknown>" // will be set to actual version by build script
 
@@ -38,7 +39,7 @@ private fun createNode(rootDir: FilePath, digestAlgorithm: DigestAlgorithm) = ru
                         launch { digest = Digest(digestAlgorithm.digest(path.readBytes())) }
                     }
                     path.isDir() -> DirNode(path.name, path)
-                    else -> error("path has unexpected type")
+                    else -> error("path `$path` is not a regular file or directory; it's probably a symlink or special file")
                 })
             }
         }.sortedBy(Node::name),
@@ -51,9 +52,9 @@ private fun Appendable.tool(rootPath: NodePath, digestName: String, snapshotPath
     appendLine("diff $VERSION")
     appendLine()
     val digestAlgorithm = DigestAlgorithm(digestName)
-    val newNode = createNode(FilePath(rootPath), digestAlgorithm)
+    val newNode = createNode(filePath(rootPath), digestAlgorithm)
     printDuplicates(newNode)
-    val snapshot = FilePath(snapshotPath)
+    val snapshot = filePath(snapshotPath)
     if (!snapshot.exists()) {
         appendLine("snapshot:")
         printNode(newNode, false)

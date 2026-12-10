@@ -24,7 +24,7 @@ class MainTest {
 
     @Test
     fun toolOk() {
-        val snapshot = FilePath(SNAPSHOT)
+        val snapshot = filePath(SNAPSHOT)
         if (snapshot.exists()) snapshot.delete()
         assertTool(
             """

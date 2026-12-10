@@ -146,7 +146,7 @@ fun diff(oldRoot: DirNode, newRoot: DirNode, expandDeleted: Boolean = false): Di
     val signatureIds = SignatureIds()
     val oldPathMaps = PathMaps(oldRoot, signatureIds)
 
-    // `oldDir` is the node of the old tree at `parent`; it's passed down to avoid searching from the root each time
+    /** [oldDir] is the node of the old tree at [parent]; it's passed down to avoid searching from the root each time */
     fun diffChildren(newDir: DirNode, oldDir: DirNode?, parent: NodePath, debugIndent: Int): List<Node> {
         fun debug(message: String) = println("${"|   ".repeat(debugIndent)}$message")
         if (DEBUG) debug("diffChildren.enter: parent=`$parent` newDir=$newDir")

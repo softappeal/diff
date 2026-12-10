@@ -38,7 +38,7 @@ fun NodePath.append(node: Node): NodePath = "$this$DIR_SEP${node.name}"
  */
 sealed class Node(val name: String) {
     init {
-        require(!name.contains(DIR_SEP)) { "node name '$name' must not contain '$DIR_SEP'" }
+        require(!name.contains(DIR_SEP)) { "node name `$name` must not contain `$DIR_SEP`" }
     }
 
     /**

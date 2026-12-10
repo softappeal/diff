@@ -21,11 +21,8 @@ fun KotlinNativeTarget.binaries() {
 kotlin {
 
     jvm()
-
     macosArm64 { binaries() }
-    // linuxX64 { binaries() }
-    // linuxArm64 { binaries() }
-    // mingwX64 { binaries() }
+    linuxX64 { binaries() }
 
     sourceSets {
         commonMain {
@@ -37,11 +34,14 @@ kotlin {
         jvmMain {
             kotlin.srcDir("src@jvm")
         }
-        nativeMain {
-            kotlin.srcDir("src@native")
+        linuxMain {
+            kotlin.srcDir("src@linux")
             dependencies {
                 implementation(libs.okio)
             }
+        }
+        macosArm64Main {
+            kotlin.srcDir("src@macosArm64")
         }
         commonTest {
             kotlin.srcDir("test")
