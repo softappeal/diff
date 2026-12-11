@@ -11,19 +11,18 @@ interface DigestAlgorithm {
 
 expect fun DigestAlgorithm(name: String): DigestAlgorithm
 
-abstract class FilePath(private val path: NodePath) {
-    override fun toString() = path
-    val name get() = path.name()
-    abstract fun exists(): Boolean
-    abstract fun delete()
-    abstract fun isFile(): Boolean
-    abstract fun isDir(): Boolean
-    abstract fun readBytes(): ByteArray
-    abstract fun writeBytes(bytes: ByteArray)
-    abstract fun forEachEntry(entry: (path: FilePath) -> Unit)
+interface FilePath {
+    val name: String
+    fun exists(): Boolean
+    fun delete()
+    fun isFile(): Boolean
+    fun isDir(): Boolean
+    fun readBytes(): ByteArray
+    fun writeBytes(bytes: ByteArray)
+    fun forEachEntry(entry: (path: FilePath) -> Unit)
 }
 
-expect fun filePath(path: NodePath): FilePath
+expect fun FilePath(path: NodePath): FilePath
 
 private const val VERSION = "<unknown>" // will be set to actual version by build script
 
@@ -52,9 +51,9 @@ private fun Appendable.tool(rootPath: NodePath, digestName: String, snapshotPath
     appendLine("diff $VERSION")
     appendLine()
     val digestAlgorithm = DigestAlgorithm(digestName)
-    val newNode = createNode(filePath(rootPath), digestAlgorithm)
+    val newNode = createNode(FilePath(rootPath), digestAlgorithm)
     printDuplicates(newNode)
-    val snapshot = filePath(snapshotPath)
+    val snapshot = FilePath(snapshotPath)
     if (!snapshot.exists()) {
         appendLine("snapshot:")
         printNode(newNode, false)

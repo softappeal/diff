@@ -9,6 +9,9 @@ jobs:
         version=$(git describe)
         sed -i "" "s/<unknown>/$version/g" src/Main.kt test/MainTest.kt
         ./gradlew build -Pversion=$version
-        cp build/libs/diff-$version.jar diff.jar
-        cp build/bin/macosArm64/releaseExecutable/diff.kexe diff-macosArm64.kexe
-        gh release create $version diff.jar diff-macosArm64.kexe
+        cp build/libs/diff-$version.jar                     diff-$version.jar
+        cp build/bin/macosArm64/releaseExecutable/diff.kexe diff-$version-macosArm64.kexe
+        cp build/bin/linuxArm64/releaseExecutable/diff.kexe diff-$version-linuxArm64.kexe
+        cp build/bin/linuxX64/releaseExecutable/diff.kexe   diff-$version-linuxX64.kexe
+        cp build/bin/mingwX64/releaseExecutable/diff.exe    diff-$version-mingwX64.exe
+        gh release create $version diff-$version*

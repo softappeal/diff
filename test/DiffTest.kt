@@ -4,6 +4,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 private fun assertDiff(old: DirNode, new: DirNode, expected: String, expandDeleted: Boolean = false) {
@@ -885,7 +886,7 @@ class DiffTest {
 
     /**
      * Applies the diff to the old tree and checks that the new tree results.
-     * Also checks that every reported copy source really has the same content as its target,
+     * Also checks every node of the diff with `verifyNodes` (states, minimality, exact copies, deleted children),
      * that the diff of a tree with itself is empty, and that `check` in [diff] never fires.
      */
     @Test
@@ -957,33 +958,63 @@ class DiffTest {
             }
         }
 
-        fun verifyCopies(
+        /**
+         * Checks every node of the diff against the old and new tree:
+         * - its state matches the nodes at its path in both trees (this also checks file vs dir),
+         * - a node that isn't deleted really differs, so the diff is minimal,
+         * - [Node.copiedPaths] is exactly the list of old paths with the same content, in pre-order
+         *   (`null` if there are none, always `null` for deleted nodes and empty directories),
+         * - deleted directories and [DirState.DirToFile] nodes have no children, or with `expandDeleted` exactly the old subtree.
+         * [oldPathsByContent] maps the content of a subtree (see [subtree]) to all old paths with that content.
+         */
+        fun verifyNodes(
             dir: DirNode,
             parent: NodePath,
             oldFlat: Map<NodePath, String>,
             newFlat: Map<NodePath, String>,
+            oldPathsByContent: Map<Map<NodePath, String>, List<NodePath>>,
+            expandDeleted: Boolean,
             message: String,
         ) {
             for (node in dir.children) {
                 val path = parent.append(node)
-                node.copiedPaths?.let { sources ->
-                    val expected = newFlat.subtree(path)
-                    assertTrue(expected.isNotEmpty(), "$message\ncopy target `$path` is not in new tree")
-                    assertTrue(sources.isNotEmpty(), "$message\nempty copy list at `$path`")
-                    for (source in sources) assertEquals(expected, oldFlat.subtree(source), "$message\ncopy `$source` -> `$path`")
+                val info = "$message\nat `$path`"
+                val old = oldFlat[path]
+                val new = newFlat[path]
+                assertTrue(old != null || new != null, "$info\nnode is in neither tree")
+                val expectedState = when (new) {
+                    null -> if (old == "D") "DeletedDir" else "DeletedFile"
+                    "D" -> when (old) {
+                        null -> "NewDir"
+                        "D" -> "KeptDir"
+                        else -> "FileToDir"
+                    }
+                    else -> when (old) {
+                        null -> "NewFile"
+                        "D" -> "DirToFile"
+                        else -> "ChangedFile"
+                    }
                 }
-                if (node is DirNode) verifyCopies(node, path, oldFlat, newFlat, message)
-            }
-        }
-
-        /** Without `expandDeleted`, deleted directories and [DirState.DirToFile] nodes have no children. */
-        fun assertNoDeletedChildren(dir: DirNode, message: String) {
-            for (node in dir.children) {
+                val state = when (node) {
+                    is FileNode -> node.state.name
+                    is DirNode -> node.state.name
+                }
+                assertEquals(expectedState, state, "$info\nwrong state")
+                if (new == null) {
+                    assertEquals(null, node.copiedPaths, "$info\ndeleted node has copies")
+                } else {
+                    val content = newFlat.subtree(path)
+                    assertNotEquals(oldFlat.subtree(path), content, "$info\nunchanged node is reported")
+                    val isEmptyDir = new == "D" && content.size == 1
+                    assertEquals(if (isEmptyDir) null else oldPathsByContent[content], node.copiedPaths, "$info\nwrong copies")
+                }
                 if (node !is DirNode) continue
-                if (node.state == DirState.DeletedDir || node.state == DirState.DirToFile)
-                    assertTrue(node.children.isEmpty(), "$message\n`${node.name}` has children")
-                else
-                    assertNoDeletedChildren(node, message)
+                if (node.state == DirState.DeletedDir || node.state == DirState.DirToFile) {
+                    val expectedChildren = if (expandDeleted) oldFlat.subtree(path) - "" else emptyMap()
+                    assertEquals(expectedChildren, flatten(node), "$info\nwrong deleted children")
+                } else {
+                    verifyNodes(node, path, oldFlat, newFlat, oldPathsByContent, expandDeleted, message)
+                }
             }
         }
 
@@ -995,14 +1026,15 @@ class DiffTest {
 
             val oldFlat = flatten(old)
             val newFlat = flatten(new)
+            val oldPathsByContent = oldFlat.keys.groupBy { oldFlat.subtree(it) } // keys of flatten are in pre-order
             for (expandDeleted in listOf(false, true)) {
                 val result = diff(old, new, expandDeleted)
                 val state = oldFlat.toMutableMap()
                 applyDiff(result, "", state, newFlat)
                 val info = "$message\nexpandDeleted=$expandDeleted\ndiff:\n${render(result, true)}"
                 assertEquals(newFlat, state, info)
-                verifyCopies(result, "", oldFlat, newFlat, info)
-                if (!expandDeleted) assertNoDeletedChildren(result, info)
+                assertEquals(DirState.KeptDir, result.state, info)
+                verifyNodes(result, "", oldFlat, newFlat, oldPathsByContent, expandDeleted, info)
             }
 
             assertTrue(diff(old, old).children.isEmpty(), message)

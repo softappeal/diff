@@ -167,9 +167,9 @@ fun diff(oldRoot: DirNode, newRoot: DirNode, expandDeleted: Boolean = false): Di
             }
 
             fun DirNode.diff(): DirNode? {
-                val dirState = when {
-                    old == null -> DirState.NewDir
-                    oldPathMaps.filePathToSignatureId[path] != null -> DirState.FileToDir
+                val dirState = when (old) {
+                    null -> DirState.NewDir
+                    is FileNode -> DirState.FileToDir
                     else -> DirState.KeptDir
                 }
                 if (children.isEmpty()) {
