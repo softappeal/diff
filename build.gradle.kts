@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.springframework.boot.gradle.tasks.bundling.BootJar
 
@@ -23,6 +24,20 @@ kotlin {
     jvm()
     macosArm64 { binaries() }
     linuxX64 { binaries() }
+    linuxArm64 { binaries() }
+    mingwX64 { binaries() }
+
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    applyDefaultHierarchyTemplate {
+        common {
+            group("native") {
+                group("nativeNonMingw") {
+                    group("apple")
+                    group("linux")
+                }
+            }
+        }
+    }
 
     sourceSets {
         commonMain {
@@ -34,6 +49,9 @@ kotlin {
         jvmMain {
             kotlin.srcDir("src@jvm")
         }
+        named("nativeNonMingwMain") {
+            kotlin.srcDir("src@nativeNonMingw")
+        }
         linuxMain {
             kotlin.srcDir("src@linux")
             dependencies {
@@ -42,6 +60,12 @@ kotlin {
         }
         macosArm64Main {
             kotlin.srcDir("src@macosArm64")
+        }
+        mingwMain {
+            kotlin.srcDir("src@mingw")
+            dependencies {
+                implementation(libs.okio)
+            }
         }
         commonTest {
             kotlin.srcDir("test")

@@ -24,8 +24,23 @@ class MainTest {
 
     @Test
     fun toolOk() {
-        val snapshot = filePath(SNAPSHOT)
+        val snapshot = FilePath(SNAPSHOT)
         if (snapshot.exists()) snapshot.delete()
+
+        /* TODO
+            diff <unknown>
+            - duplicates:
+                - `X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=`
+                    - `/testResources\a.txt`
+                    - `/testResources\d/testResources\d\a.txt`
+            snapshot:
+            - ``
+                - `testResources\a.txt` `X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=`
+                - `testResources\d`
+                    - `testResources\d\a.txt` `X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=`
+                    - `testResources\d\b.txt` `a4ayc/80/OGda4BO/1o/V0etpOqiLx1JwB5S3beHW0s=`
+         */
+
         assertTool(
             """
 
