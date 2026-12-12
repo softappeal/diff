@@ -4,5 +4,4 @@ jobs:
     uses: ./.github/workflows/common.yml
     with:
       run: |
-        ./gradlew :jvmTest --tests "ch.softappeal.diff.MainTest.toolOk" --info
         ./gradlew build
