@@ -52,14 +52,14 @@ kotlin {
         named("nativeNonMingwMain") {
             kotlin.srcDir("src@nativeNonMingw")
         }
+        macosArm64Main {
+            kotlin.srcDir("src@macosArm64")
+        }
         linuxMain {
             kotlin.srcDir("src@linux")
             dependencies {
                 implementation(libs.okio)
             }
-        }
-        macosArm64Main {
-            kotlin.srcDir("src@macosArm64")
         }
         mingwMain {
             kotlin.srcDir("src@mingw")
