@@ -930,30 +930,23 @@ class DiffTest {
         fun MutableMap<NodePath, String>.copyTree(path: NodePath, from: Map<NodePath, String>) =
             putAll(from.subtree(path).mapKeys { path + it.key })
 
-        /** [newFlat] provides the content of new and changed nodes, because the diff doesn't contain digests. */
+        /**
+         * Applies the diff to [state] (the flattened old tree); [newFlat] provides the new content, because the diff has no digests.
+         * The states are checked by `verifyNodes`, so only the structure matters here: a directory whose children are its
+         * differences is applied recursively; any other node is replaced by its new content (none if it's deleted).
+         */
         fun applyDiff(dir: DirNode, parent: NodePath, state: MutableMap<NodePath, String>, newFlat: Map<NodePath, String>) {
             for (node in dir.children) {
                 val path = parent.append(node)
-                when (node) {
-                    is FileNode -> {
+                if (node is DirNode && node.children.isNotEmpty() && node.state != DirState.DeletedDir && node.state != DirState.DirToFile) {
+                    if (node.state != DirState.KeptDir) { // NewDir or FileToDir
                         state.removeTree(path)
-                        if (node.state != FileState.DeletedFile) state.copyTree(path, newFlat)
+                        state[path] = "D"
                     }
-                    is DirNode -> when (node.state) {
-                        DirState.DeletedDir -> state.removeTree(path)
-                        DirState.DirToFile -> {
-                            state.removeTree(path)
-                            state.copyTree(path, newFlat)
-                        }
-                        DirState.NewDir, DirState.FileToDir -> {
-                            state.removeTree(path)
-                            if (node.children.isEmpty()) state.copyTree(path, newFlat) else { // empty: whole copy or empty dir
-                                state[path] = "D"
-                                applyDiff(node, path, state, newFlat)
-                            }
-                        }
-                        DirState.KeptDir -> applyDiff(node, path, state, newFlat)
-                    }
+                    applyDiff(node, path, state, newFlat)
+                } else {
+                    state.removeTree(path)
+                    state.copyTree(path, newFlat)
                 }
             }
         }

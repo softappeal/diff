@@ -62,22 +62,10 @@ class NodeTest {
     }
 
     @Test
-    fun find() {
-        assertEquals("", TestRoot.find("")!!.name)
-        assertEquals("", TestRoot.find("/")!!.name)
-        assertNull(TestRoot.find("fail"))
-        assertNull(TestRoot.find("/fail"))
-
-        assertEquals("a1", TestRoot.find("/a1")!!.name)
-        assertEquals("a1", TestRoot.find("a1")!!.name)
-        assertNull(TestRoot.find("/a1/c"))
-
-        assertEquals("dir", TestRoot.find("/dir")!!.name)
-        assertEquals("c", TestRoot.find("/dir/c")!!.name)
-        assertNull(TestRoot.find("/dir/fail"))
-
-        assertEquals("b2", TestRoot.find("/dir/b2")!!.name)
-        assertNull(TestRoot.find("/dir/b2/fail"))
+    fun findChild() {
+        assertNull(TestRoot.findChild("a2"))
+        assertEquals("a1", TestRoot.findChild("a1")!!.name)
+        assertEquals("c", TestRoot.findChild("c")!!.name)
     }
 
     @Test

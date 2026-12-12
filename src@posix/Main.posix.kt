@@ -17,7 +17,6 @@ import platform.posix.O_RDONLY
 import platform.posix.O_TRUNC
 import platform.posix.O_WRONLY
 import platform.posix.S_IFDIR
-import platform.posix.S_IFLNK
 import platform.posix.S_IFMT
 import platform.posix.S_IFREG
 import platform.posix.close
@@ -42,11 +41,11 @@ actual fun FilePath(path: NodePath): FilePath = object : FilePath {
 
     private fun fileType(): Int? = memScoped {
         val st = alloc<stat>()
-        @OptIn(UnsafeNumber::class)
-        if (lstat(path, st.ptr) == 0) st.st_mode.toInt() and S_IFMT else null
+        @OptIn(UnsafeNumber::class) // st_mode is mode_t: UShort on Apple, UInt on Linux; convert handles both
+        if (lstat(path, st.ptr) == 0) st.st_mode.convert<Int>() and S_IFMT else null
     }
 
-    override fun exists() = fileType().let { it != null && it != S_IFLNK }
+    override fun exists() = fileType() != null
     override fun isFile() = fileType() == S_IFREG
     override fun isDir() = fileType() == S_IFDIR
 

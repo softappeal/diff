@@ -19,13 +19,17 @@ fun KotlinNativeTarget.binaries() {
     }
 }
 
+val onlyJvm = false
+
 kotlin {
 
     jvm()
-    macosArm64 { binaries() }
-    linuxX64 { binaries() }
-    linuxArm64 { binaries() }
-    mingwX64 { binaries() }
+    if (!onlyJvm) {
+        macosArm64 { binaries() }
+        linuxX64 { binaries() }
+        linuxArm64 { binaries() }
+        mingwX64 { binaries() }
+    }
 
     @OptIn(ExperimentalKotlinGradlePluginApi::class)
     applyDefaultHierarchyTemplate {
@@ -53,20 +57,22 @@ kotlin {
         jvmMain {
             kotlin.srcDir("src@jvm")
         }
-        named("posixMain") {
-            kotlin.srcDir("src@posix")
-        }
-        named("okioDigestMain") {
-            kotlin.srcDir("src@okioDigest")
-            dependencies {
-                implementation(libs.okio)
+        if (!onlyJvm) {
+            named("posixMain") {
+                kotlin.srcDir("src@posix")
             }
-        }
-        macosArm64Main {
-            kotlin.srcDir("src@macosArm64")
-        }
-        mingwMain {
-            kotlin.srcDir("src@mingw")
+            named("okioDigestMain") {
+                kotlin.srcDir("src@okioDigest")
+                dependencies {
+                    implementation(libs.okio)
+                }
+            }
+            macosArm64Main {
+                kotlin.srcDir("src@macosArm64")
+            }
+            mingwMain {
+                kotlin.srcDir("src@mingw")
+            }
         }
         commonTest {
             kotlin.srcDir("test")

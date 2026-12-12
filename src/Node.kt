@@ -47,20 +47,6 @@ sealed class Node(val name: String) {
      */
     var copiedPaths: List<NodePath>? = null
 
-    /**
-     * Returns the node at [path] relative to this node or `null` if there is none.
-     * Empty path segments are ignored, so `""`, `"/"` and `"a//b"` are valid; a leading [DIR_SEP] is optional.
-     * Returns `null` if a segment other than the last one is not a [DirNode].
-     */
-    fun find(path: NodePath): Node? {
-        var node = this
-        for (p in path.split(DIR_SEP)) {
-            if (p.isEmpty()) continue
-            node = (node as? DirNode)?.findChild(p) ?: return null
-        }
-        return node
-    }
-
     /** Helper for the `toString` of subclasses; [data] is the subclass specific part. */
     fun toString(data: String) = "`$name`:$data${if (copiedPaths != null) "<$copiedPaths" else ""}"
 }
