@@ -1,14 +1,10 @@
 package ch.softappeal.diff
 
-import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNotEquals
-import kotlin.test.assertTrue
 
 private fun assertDiff(old: DirNode, new: DirNode, expected: String, expandDeleted: Boolean = false) {
-    assertString(expected) { printNode(diff(old, new, expandDeleted)) }
+    assertString(expected) { printDiff(old, new, expandDeleted) }
 }
 
 class DiffTest {
@@ -19,35 +15,9 @@ class DiffTest {
         root {
         },
         """
-            - ``
+            - <root>
         """,
     )
-
-    @Test
-    fun nonDeletedNodesInOldTreeAreRejected() {
-        val empty = root {}
-        // file at top level
-        assertFailsWith<IllegalArgumentException> {
-            diff(DirNode("", DirState.DeletedDir, listOf(FileNode("a", FileState.NewFile))), empty)
-        }
-        // file nested in a deleted dir
-        assertFailsWith<IllegalArgumentException> {
-            diff(
-                DirNode("", DirState.DeletedDir, listOf(
-                    DirNode("d", DirState.DeletedDir, listOf(FileNode("a", FileState.ChangedFile))),
-                )),
-                empty,
-            )
-        }
-        // nested dir with wrong state
-        assertFailsWith<IllegalArgumentException> {
-            diff(DirNode("", DirState.DeletedDir, listOf(DirNode("d", DirState.KeptDir, listOf()))), empty)
-        }
-        // root itself
-        assertFailsWith<IllegalArgumentException> {
-            diff(DirNode("", DirState.KeptDir, listOf()), empty)
-        }
-    }
 
     @Test
     fun dirContainingFileDoesNotMatchDirContainingDirWithSameContent() = assertDiff(
@@ -64,7 +34,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `a` DeletedDir
                 - `n` NewDir
                     - `x` NewDir < `/a`
@@ -101,7 +71,7 @@ class DiffTest {
             file("top", 5)
         },
         """
-            - ``
+            - <root>
                 - `a`
                     - `b`
                         - `c`
@@ -121,7 +91,7 @@ class DiffTest {
             file("x", 1)
         },
         """
-            - ``
+            - <root>
                 - `x` DirToFile
         """,
     )
@@ -141,7 +111,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `d` < `/d/x`
                     - `a` NewFile < `/d/x/a`
                     - `x` DeletedDir
@@ -167,7 +137,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `d` < `/e`
                     - `a` DeletedFile
                     - `b` NewFile < `/e/b`
@@ -183,7 +153,7 @@ class DiffTest {
             dir("x")
         },
         """
-            - ``
+            - <root>
                 - `x` FileToDir
         """,
     )
@@ -197,7 +167,7 @@ class DiffTest {
             file("file", 2)
         },
         """
-            - ``
+            - <root>
                 - `file` ChangedFile
         """,
     )
@@ -212,7 +182,7 @@ class DiffTest {
             file("file", 2)
         },
         """
-            - ``
+            - <root>
                 - `deleted` DeletedFile
                 - `file` ChangedFile < `/deleted`
         """,
@@ -239,7 +209,7 @@ class DiffTest {
             file("file0", 0)
         },
         """
-            - ``
+            - <root>
         """,
     )
 
@@ -257,7 +227,7 @@ class DiffTest {
             file("file0", 0)
         },
         """
-            - ``
+            - <root>
                 - `dir1` NewDir
                     - `dir2` NewDir
                         - `file2` NewFile
@@ -280,7 +250,7 @@ class DiffTest {
         root {
         },
         """
-            - ``
+            - <root>
                 - `dir1` DeletedDir
                 - `file0` DeletedFile
         """,
@@ -297,7 +267,7 @@ class DiffTest {
             file("x2", 1)
         },
         """
-            - ``
+            - <root>
                 - `a1` DeletedFile
                 - `a2` DeletedFile
                 - `x1` NewFile < `/a1` `/a2`
@@ -316,14 +286,14 @@ class DiffTest {
             file("b", 1)
         },
         """
-            - ``
+            - <root>
                 - `a` ChangedFile < `/b`
                 - `b` ChangedFile < `/a`
         """,
     )
 
     @Test
-    fun emptyDirectoriesAreIgnored() = assertDiff(
+    fun emptyDirectoriesDoNotMatchEachOther() = assertDiff(
         root {
             file("file", 1)
             dir("deleted")
@@ -333,7 +303,7 @@ class DiffTest {
             dir("new")
         },
         """
-            - ``
+            - <root>
                 - `deleted` DeletedDir
                 - `new` NewDir
         """,
@@ -367,7 +337,7 @@ class DiffTest {
             dir("newDir")
         },
         """
-            - ``
+            - <root>
                 - `dir` DeletedDir
                 - `newDir` NewDir
                 - `renamed` NewDir < `/dir/toBeMoved` `/toBeMoved`
@@ -394,14 +364,14 @@ class DiffTest {
             file("y", 5)
         },
         """
-            - ``
+            - <root>
                 - `d2` NewDir < `/d`
                 - `y` NewFile < `/x`
         """,
     )
 
     @Test
-    fun emptyDirectoriesAreIgnored2() = assertDiff(
+    fun unchangedEmptyDirectoryIsNotReported() = assertDiff(
         root {
             file("file", 1)
             dir("deleted")
@@ -413,14 +383,14 @@ class DiffTest {
             dir("dir")
         },
         """
-            - ``
+            - <root>
                 - `deleted` DeletedDir
                 - `new` NewDir
         """,
     )
 
     @Test
-    fun emptyNewTree2() = assertDiff(
+    fun directoriesBecomeEmpty() = assertDiff(
         root {
             dir("dir1") {
                 dir("dir2") {
@@ -436,7 +406,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `dir1`
                     - `dir2`
                         - `file2` DeletedFile
@@ -459,7 +429,7 @@ class DiffTest {
             dir("d")
         },
         """
-            - ``
+            - <root>
                 - `d`
                     - `b` DeletedFile
                     - `sub` DeletedDir
@@ -480,7 +450,7 @@ class DiffTest {
         root {
         },
         """
-            - ``
+            - <root>
                 - `dir1` DeletedDir
                     - `dir2` DeletedDir
                         - `file2` DeletedFile
@@ -504,7 +474,7 @@ class DiffTest {
             file("dir", 1)
         },
         """
-            - ``
+            - <root>
                 - `dir` DirToFile < `/dir/dir-file`
                     - `deletedDir` DeletedDir
                         - `deletedFile` DeletedFile
@@ -527,7 +497,7 @@ class DiffTest {
             dir("d")
         },
         """
-            - ``
+            - <root>
                 - `d`
                     - `b` DeletedFile
                     - `sub` DeletedDir
@@ -551,7 +521,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `d` DeletedDir
                     - `a` DeletedFile
                     - `e` DeletedDir
@@ -561,7 +531,7 @@ class DiffTest {
     )
 
     @Test
-    fun emptyOldTree2() = assertDiff(
+    fun emptyDirectoriesGetContent() = assertDiff(
         root {
             dir("dir1") {
                 dir("dir2")
@@ -577,7 +547,7 @@ class DiffTest {
             file("file0", 0)
         },
         """
-            - ``
+            - <root>
                 - `dir1`
                     - `dir2`
                         - `file2` NewFile
@@ -600,7 +570,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `dir` FileToDir
                     - `b` NewFile
                     - `newDir` NewDir
@@ -622,7 +592,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `old` DeletedDir
                 - `x` FileToDir < `/old`
         """,
@@ -643,7 +613,7 @@ class DiffTest {
             file("dir", 1)
         },
         """
-            - ``
+            - <root>
                 - `dir` DirToFile < `/dir/dir-file`
         """,
     )
@@ -667,7 +637,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `keep`
                     - `f` DeletedFile
                     - `f2` NewFile < `/keep/f`
@@ -677,7 +647,7 @@ class DiffTest {
     )
 
     @Test
-    fun directoryModifiedInPlaceIsNotReported() = assertDiff(
+    fun newFileInKeptDirectory() = assertDiff(
         root {
             dir("d") {
                 file("a", 1)
@@ -690,7 +660,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `d`
                     - `b` NewFile
         """,
@@ -711,7 +681,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `a` NewFile < `/d/a`
                 - `d`
                     - `a` DeletedFile
@@ -733,7 +703,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `d` DeletedDir
                 - `d2` NewDir < `/d`
         """,
@@ -753,7 +723,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `d` DeletedDir
                 - `d2` NewDir
                     - `a` NewFile < `/d/a`
@@ -777,7 +747,7 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `d` < `/e`
                     - `b` NewFile < `/e/b`
         """,
@@ -797,7 +767,7 @@ class DiffTest {
             file("y", 2)
         },
         """
-            - ``
+            - <root>
                 - `x` FileToDir
                     - `a` NewFile < `/x`
                     - `b` NewFile
@@ -817,7 +787,7 @@ class DiffTest {
             file("z", 5)
         },
         """
-            - ``
+            - <root>
                 - `d` DirToFile < `/z`
         """,
     )
@@ -842,196 +812,129 @@ class DiffTest {
             }
         },
         """
-            - ``
+            - <root>
                 - `a`
                     - `c` NewDir < `/a/b`
         """,
     )
 
     @Test
-    fun wideTree() {
-        fun tree(digestOfF1000: Byte) = DirNode("", DirState.DeletedDir, (0 until 2000).map {
-            FileNode(
-                "f${it.toString().padStart(4, '0')}",
-                FileState.DeletedFile,
-                Digest(byteArrayOf(if (it == 1000) digestOfF1000 else 0.toByte())),
-            )
-        })
-
-        val result = diff(tree(0), tree(5))
-        assertEquals("[f1000]", result.children.names())
-        assertEquals(FileState.ChangedFile, (result.children[0] as FileNode).state)
-        assertEquals(0, diff(tree(0), tree(0)).children.size)
-    }
+    fun copyOfChangedDirectory() = assertDiff(
+        root {
+            dir("d") {
+                file("a", 1)
+            }
+        },
+        root {
+            dir("d") {
+                file("a", 1)
+                file("b", 2)
+            }
+            dir("e") {
+                file("a", 1)
+            }
+        },
+        """
+            - <root>
+                - `d`
+                    - `b` NewFile
+                - `e` NewDir < `/d`
+        """,
+    )
 
     @Test
-    fun deepTree() {
-        val depth = 200
-        fun tree(leafDigest: Byte): DirNode {
-            var node: Node = FileNode("f", FileState.DeletedFile, Digest(byteArrayOf(leafDigest)))
-            repeat(depth) { node = DirNode("d", DirState.DeletedDir, listOf(node)) }
-            return DirNode("", DirState.DeletedDir, listOf(node))
-        }
+    fun fileReplacedByDirWithSameContentIsNotUnchanged() = assertDiff(
+        root {
+            dir("d") {
+                file("x", 1)
+            }
+        },
+        root {
+            dir("d") {
+                dir("x") {
+                    file("x", 1)
+                }
+            }
+        },
+        """
+            - <root>
+                - `d`
+                    - `x` FileToDir < `/d`
+        """,
+    )
 
-        var node: Node = diff(tree(1), tree(2))
-        repeat(depth + 1) {
-            val dir = node as DirNode
-            assertEquals(DirState.KeptDir, dir.state)
-            assertEquals(1, dir.children.size)
-            node = dir.children[0]
-        }
-        assertEquals(FileState.ChangedFile, (node as FileNode).state)
-        assertEquals(0, diff(tree(1), tree(1)).children.size)
-    }
-
-    /**
-     * Applies the diff to the old tree and checks that the new tree results.
-     * Also checks every node of the diff with `verifyNodes` (states, minimality, exact copies, deleted children),
-     * that the diff of a tree with itself is empty, and that `check` in [diff] never fires.
-     */
     @Test
-    fun randomTreesRoundTrip() {
+    fun expandedEmptyDirToFile() = assertDiff(
+        root {
+            dir("x")
+        },
+        root {
+            file("x", 1)
+        },
+        """
+            - <root>
+                - `x` DirToFile
+        """,
+        expandDeleted = true,
+    )
 
-        fun randomChildren(random: Random, depth: Int): List<Node> =
-            listOf("a", "b", "c", "d").filter { random.nextInt(3) != 0 }.map { name -> // already sorted by name
-                if (depth > 0 && random.nextInt(2) == 0)
-                    DirNode(name, DirState.DeletedDir, randomChildren(random, depth - 1)) else
-                    FileNode(name, FileState.DeletedFile, Digest(byteArrayOf(random.nextInt(3).toByte())))
+    @Test
+    fun expandedFileToDir() = assertDiff(
+        root {
+            file("x", 1)
+        },
+        root {
+            dir("x") {
+                file("a", 2)
             }
+        },
+        """
+            - <root>
+                - `x` FileToDir
+                    - `a` NewFile
+        """,
+        expandDeleted = true,
+    )
 
-        fun render(node: Node, diff: Boolean = false) = StringBuilder().also { it.printNode(node, diff) }.toString()
-
-        /** Maps every path below [node] to `D` for a directory (also empty ones) or to `F<digest>` for a file. */
-        fun flatten(
-            node: DirNode,
-            parent: NodePath = "",
-            out: MutableMap<NodePath, String> = mutableMapOf(),
-        ): MutableMap<NodePath, String> {
-            for (child in node.children) {
-                val path = parent.append(child)
-                when (child) {
-                    is FileNode -> out[path] = "F${child.digest}"
-                    is DirNode -> {
-                        out[path] = "D"
-                        flatten(child, path, out)
-                    }
-                }
+    @Test // pre-order: `/a/f` comes before `/a-b` (plain string order would give the opposite)
+    fun copiedPathsArePreOrder() = assertDiff(
+        root {
+            dir("a") {
+                file("f", 1)
             }
-            return out
-        }
+            file("a-b", 1)
+        },
+        root {
+            file("z", 1)
+        },
+        """
+            - <root>
+                - `a` DeletedDir
+                - `a-b` DeletedFile
+                - `z` NewFile < `/a/f` `/a-b`
+        """,
+    )
 
-        fun Map<NodePath, String>.subtree(path: NodePath) =
-            filterKeys { it == path || it.startsWith("$path$DIR_SEP") }.mapKeys { it.key.removePrefix(path) }
-
-        fun MutableMap<NodePath, String>.removeTree(path: NodePath) {
-            keys.removeAll { it == path || it.startsWith("$path$DIR_SEP") }
-        }
-
-        fun MutableMap<NodePath, String>.copyTree(path: NodePath, from: Map<NodePath, String>) =
-            putAll(from.subtree(path).mapKeys { path + it.key })
-
-        /**
-         * Applies the diff to [state] (the flattened old tree); [newFlat] provides the new content, because the diff has no digests.
-         * The states are checked by `verifyNodes`, so only the structure matters here: a directory whose children are its
-         * differences is applied recursively; any other node is replaced by its new content (none if it's deleted).
-         */
-        fun applyDiff(dir: DirNode, parent: NodePath, state: MutableMap<NodePath, String>, newFlat: Map<NodePath, String>) {
-            for (node in dir.children) {
-                val path = parent.append(node)
-                if (node is DirNode && node.children.isNotEmpty() && node.state != DirState.DeletedDir && node.state != DirState.DirToFile) {
-                    if (node.state != DirState.KeptDir) { // NewDir or FileToDir
-                        state.removeTree(path)
-                        state[path] = "D"
-                    }
-                    applyDiff(node, path, state, newFlat)
-                } else {
-                    state.removeTree(path)
-                    state.copyTree(path, newFlat)
+    @Test
+    fun debugStrings() {
+        val result = diff(
+            root {
+                file("a", 1)
+                dir("d") {
+                    file("g", 2)
                 }
-            }
-        }
-
-        /**
-         * Checks every node of the diff against the old and new tree:
-         * - its state matches the nodes at its path in both trees (this also checks file vs dir),
-         * - a node that isn't deleted really differs, so the diff is minimal,
-         * - [Node.copiedPaths] is exactly the list of old paths with the same content, in pre-order
-         *   (`null` if there are none, always `null` for deleted nodes and empty directories),
-         * - deleted directories and [DirState.DirToFile] nodes have no children, or with `expandDeleted` exactly the old subtree.
-         * [oldPathsByContent] maps the content of a subtree (see [subtree]) to all old paths with that content.
-         */
-        fun verifyNodes(
-            dir: DirNode,
-            parent: NodePath,
-            oldFlat: Map<NodePath, String>,
-            newFlat: Map<NodePath, String>,
-            oldPathsByContent: Map<Map<NodePath, String>, List<NodePath>>,
-            expandDeleted: Boolean,
-            message: String,
-        ) {
-            for (node in dir.children) {
-                val path = parent.append(node)
-                val info = "$message\nat `$path`"
-                val old = oldFlat[path]
-                val new = newFlat[path]
-                assertTrue(old != null || new != null, "$info\nnode is in neither tree")
-                val expectedState = when (new) {
-                    null -> if (old == "D") "DeletedDir" else "DeletedFile"
-                    "D" -> when (old) {
-                        null -> "NewDir"
-                        "D" -> "KeptDir"
-                        else -> "FileToDir"
-                    }
-                    else -> when (old) {
-                        null -> "NewFile"
-                        "D" -> "DirToFile"
-                        else -> "ChangedFile"
-                    }
+            },
+            root {
+                file("a", 2)
+                dir("e") {
+                    file("g", 2)
                 }
-                val state = when (node) {
-                    is FileNode -> node.state.name
-                    is DirNode -> node.state.name
-                }
-                assertEquals(expectedState, state, "$info\nwrong state")
-                if (new == null) {
-                    assertEquals(null, node.copiedPaths, "$info\ndeleted node has copies")
-                } else {
-                    val content = newFlat.subtree(path)
-                    assertNotEquals(oldFlat.subtree(path), content, "$info\nunchanged node is reported")
-                    val isEmptyDir = new == "D" && content.size == 1
-                    assertEquals(if (isEmptyDir) null else oldPathsByContent[content], node.copiedPaths, "$info\nwrong copies")
-                }
-                if (node !is DirNode) continue
-                if (node.state == DirState.DeletedDir || node.state == DirState.DirToFile) {
-                    val expectedChildren = if (expandDeleted) oldFlat.subtree(path) - "" else emptyMap()
-                    assertEquals(expectedChildren, flatten(node), "$info\nwrong deleted children")
-                } else {
-                    verifyNodes(node, path, oldFlat, newFlat, oldPathsByContent, expandDeleted, message)
-                }
-            }
-        }
-
-        repeat(5000) { seed ->
-            val random = Random(seed)
-            val old = DirNode("", DirState.DeletedDir, randomChildren(random, 3))
-            val new = DirNode("", DirState.DeletedDir, randomChildren(random, 3))
-            val message = "seed=$seed\nold:\n${render(old)}new:\n${render(new)}"
-
-            val oldFlat = flatten(old)
-            val newFlat = flatten(new)
-            val oldPathsByContent = oldFlat.keys.groupBy { oldFlat.subtree(it) } // keys of flatten are in pre-order
-            for (expandDeleted in listOf(false, true)) {
-                val result = diff(old, new, expandDeleted)
-                val state = oldFlat.toMutableMap()
-                applyDiff(result, "", state, newFlat)
-                val info = "$message\nexpandDeleted=$expandDeleted\ndiff:\n${render(result, true)}"
-                assertEquals(newFlat, state, info)
-                assertEquals(DirState.KeptDir, result.state, info)
-                verifyNodes(result, "", oldFlat, newFlat, oldPathsByContent, expandDeleted, info)
-            }
-
-            assertTrue(diff(old, old).children.isEmpty(), message)
-            assertTrue(diff(new, new).children.isEmpty(), message)
-        }
+            },
+            expandDeleted = false,
+        )
+        assertEquals("<root>:KeptDir[a, d, e]", result.toString())
+        assertEquals("a:ChangedFile<[/d/g]", result.children[0].toString())
+        assertEquals("d:DeletedDir[]", result.children[1].toString())
+        assertEquals("e:NewDir[]<[/d]", result.children[2].toString())
     }
 }

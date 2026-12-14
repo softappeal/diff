@@ -33,7 +33,7 @@ import platform.posix.write
 
 actual fun FilePath(path: NodePath): FilePath = object : FilePath {
     override fun toString() = path
-    override val name get() = path.name()
+    override val name get() = path.nodeName()
 
     private fun checkResult(value: Boolean) {
         check(value) { "operation on path `$path` failed" }

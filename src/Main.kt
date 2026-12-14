@@ -26,22 +26,23 @@ expect fun FilePath(path: NodePath): FilePath
 
 private const val VERSION = "<unknown>" // will be set to actual version by build script
 
+private val NO_DIGEST = Digest(byteArrayOf())
+
 /** Creates a node tree from the filesystem starting at [rootDir]. */
 private fun createNode(rootDir: FilePath, digestAlgorithm: DigestAlgorithm) = runBlocking(Dispatchers.Default) {
     fun DirNode(name: String, parentDir: FilePath): DirNode = DirNode(
         name,
-        DirState.DeletedDir,
         buildList {
             parentDir.forEachEntry { path ->
                 add(when {
-                    path.isFile() -> FileNode(path.name, FileState.DeletedFile).apply {
+                    path.isFile() -> FileNode(path.name, NO_DIGEST).apply {
                         launch { digest = Digest(digestAlgorithm.digest(path.readBytes())) }
                     }
                     path.isDir() -> DirNode(path.name, path)
                     else -> error("path `$path` is not a regular file or directory; it's probably a symlink or special file")
                 })
             }
-        }.sortedBy(Node::name),
+        }.sortedChildren(),
     )
     DirNode("", rootDir)
 }
@@ -56,11 +57,11 @@ private fun Appendable.tool(rootPath: NodePath, digestName: String, snapshotPath
     val snapshot = FilePath(snapshotPath)
     if (!snapshot.exists()) {
         appendLine("snapshot:")
-        printNode(newNode, false)
+        printNode(newNode)
     } else {
         appendLine("changes:")
         val oldNode = snapshot.readBytes().fromByteArray(digestAlgorithm.length)
-        printNode(diff(oldNode, newNode, expandDeleted))
+        printDiff(oldNode, newNode, expandDeleted)
     }
     snapshot.writeBytes(newNode.toByteArray())
     appendLine()

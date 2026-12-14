@@ -12,8 +12,7 @@ private typealias Id = Int
  *
  * Signatures are interned to an [Id], so comparing two subtrees is constant time.
  * File ids and directory ids are numbered independently; they must only be compared with ids of the same node type.
- * One instance must be used for all trees that are compared. Results are cached per [DirNode] instance.
- * The state of a node and its [Node.copiedPaths] are not part of its signature.
+ * One instance must be used for all trees that are compared.
  */
 private class Signatures {
     private val digestToId = mutableMapOf<Digest, Id>()
@@ -39,7 +38,6 @@ private class Signatures {
 /**
  * Index of a tree by content: for each node type a map from signature id to all paths with that content.
  *
- * The paths are in pre-order (parent before children, siblings sorted).
  * The root itself is not indexed, and neither are empty directories: they have the same content
  * and would match each other (but they are part of the signature of their non-empty parent).
  */
@@ -50,7 +48,7 @@ private class Index(root: DirNode, signatures: Signatures) {
     init {
         fun addChildren(dir: DirNode, parent: NodePath) {
             for (node in dir.children) {
-                val path = parent.append(node)
+                val path = parent.appendName(node.name)
                 when (node) {
                     is FileNode -> fileIdToPaths.getOrPut(signatures.fileId(node)) { mutableListOf() }.add(path)
                     is DirNode -> {
@@ -65,123 +63,156 @@ private class Index(root: DirNode, signatures: Signatures) {
     }
 }
 
+/** @property copiedPaths the paths in the old tree whose content is identical to the content of this node */
+sealed class Diff(val name: String, val copiedPaths: List<NodePath>?) {
+    fun toString(data: String) = "${name.ifEmpty { ROOT }}:$data${if (copiedPaths != null) "<$copiedPaths" else ""}"
+}
+
+enum class FileState { NewFile, DeletedFile, ChangedFile }
+
+class FileDiff(name: String, val state: FileState, copiedPaths: List<NodePath>?) : Diff(name, copiedPaths) {
+    override fun toString() = toString(state.name)
+}
+
+enum class DirState { NewDir, DeletedDir, KeptDir, FileToDir, DirToFile }
+
+private fun List<Diff>.names() = map(Diff::name)
+
+class DirDiff(
+    name: String, val state: DirState, val children: List<Diff>, copiedPaths: List<NodePath>?,
+) : Diff(name, copiedPaths) {
+    override fun toString() = toString("$state${children.names()}")
+}
+
+private fun Appendable.printDiff(diff: Diff, indent: Int): Unit = with(diff) {
+    fun copiedPaths() {
+        if (copiedPaths == null) return
+        append(" <")
+        copiedPaths.forEach { append(" `$it`") }
+    }
+    append("${"    ".repeat(indent)}- ${if (name.isEmpty()) ROOT else "`$name`"}")
+    when (this) {
+        is FileDiff -> {
+            append(" $state")
+            copiedPaths()
+            appendLine()
+        }
+        is DirDiff -> {
+            if (state != DirState.KeptDir) append(" $state")
+            copiedPaths()
+            appendLine()
+            children.forEach { printDiff(it, indent + 1) }
+        }
+    }
+}
+
 /**
  * Compares [oldRoot] with [newRoot] and returns the differences as a tree.
- * Nodes are matched by path; there is no rename detection, but moved and copied content is reported with [Node.copiedPaths].
+ * Nodes are matched by path; there is no rename detection, but moved and copied content is reported with [Diff.copiedPaths].
  *
  * ### Result
- * The result is a [DirNode] with the empty name and state [DirState.KeptDir]. It only contains nodes that differ;
+ * The result is a [DirDiff] with the empty name and state [DirState.KeptDir]. It only contains nodes that differ;
  * unchanged files and directories are omitted, so equal trees give a root without children.
  * - A file only in [newRoot] is [FileState.NewFile], a file with a different digest is [FileState.ChangedFile].
  * - A directory only in [newRoot] is [DirState.NewDir]; its children are the new nodes below it.
  * - A directory in both trees that contains differences is [DirState.KeptDir]; its children are the differences.
- * - A node only in [oldRoot] is reported with its state `Deleted*`. By default, a deleted directory is a
+ * - A node only in [oldRoot] is reported with its state `Deleted*`. A deleted directory is a
  *   [DirState.DeletedDir] without children: its old content is not listed (look it up in [oldRoot] by path if needed).
  *   With [expandDeleted] the whole old subtree is listed below it.
  * - A file replaced by a directory is [DirState.FileToDir], its children are the new nodes of the directory.
  *   A directory replaced by a file is [DirState.DirToFile]; like a deleted directory it has no children,
  *   or with [expandDeleted] the old (deleted) nodes of the directory.
- * - The children of every [DirNode] are strictly sorted by name; deleted nodes are merged in.
+ * - The children of every [DirDiff] are strictly sorted by name; deleted nodes are merged in.
  *
  * ### Copies
- * [Node.copiedPaths] lists all paths of [oldRoot] with the same content as the reported node
+ * [Diff.copiedPaths] lists all paths of [oldRoot] with the same content as the reported node
  * (same digest for a file; same names, types, digests and empty directories for a directory).
  * The sources may be deleted, changed or unchanged nodes, so moves, renames and copies all look the same.
- * The paths are in pre-order of [oldRoot]. If there is no such path, [Node.copiedPaths] is `null`.
+ * The paths are in pre-order of [oldRoot]. If there is no such path, [Diff.copiedPaths] is `null`.
  * - A [DirState.NewDir] or [DirState.FileToDir] that is a copy has no children, because the copy covers its whole content.
  * - A [DirState.KeptDir] is always listed with its own differences, even if it also matches another directory.
- *   Then [Node.copiedPaths] is additional information; the other directory may even be one of its own descendants.
- * - Empty directories never have [Node.copiedPaths] (they would match every other empty directory).
+ *   Then [Diff.copiedPaths] is additional information; the other directory may even be one of its own descendants.
+ * - Empty directories never have [Diff.copiedPaths] (they would match every other empty directory).
  *   An empty directory is only reported as new, deleted or replaced; for a replacement by a file the result has no children.
  *
- * ### Details
- * - Only structure, names and digests of [newRoot] are used; the states of its nodes are ignored.
- * - Time and memory are roughly linear in the size of both trees (plus sorting of the children).
- *   The implementation is recursive, so the depth of the trees is limited by the stack size.
- * - The result shares [Node] instances of [oldRoot] (the deleted nodes). Without [expandDeleted] deleted directories
- *   are new childless instances, only the deleted files are shared.
- *
- * @param oldRoot the old tree; all its nodes must have state [FileState.DeletedFile] or [DirState.DeletedDir]
- * @param newRoot the new tree; all its files must have a non-empty digest
  * @param expandDeleted `false`: deleted directories and [DirState.DirToFile] nodes have no children (compact, for display);
  *   `true`: they contain the whole old subtree (for processing per file, e.g. a patch or a sync plan).
  */
-fun diff(oldRoot: DirNode, newRoot: DirNode, expandDeleted: Boolean = false): DirNode {
-    oldRoot.requireDeleted()
+fun diff(oldRoot: DirNode, newRoot: DirNode, expandDeleted: Boolean): DirDiff {
     val signatures = Signatures()
-    return DirNode(
+    return DirDiff(
         "",
         DirState.KeptDir,
         Differ(signatures, Index(oldRoot, signatures), expandDeleted)
             .diffChildren(oldRoot, newRoot, "", 0),
+        null,
     )
 }
 
 private const val DEBUG = false
 
-/** Computes the differences of the children of two directories; see [diff]. */
 private class Differ(private val signatures: Signatures, private val oldIndex: Index, private val expandDeleted: Boolean) {
-    /** Without [expandDeleted], a deleted directory is reported without its old content. */
-    private fun Node.expandDeleted(): Node =
-        if (expandDeleted || this !is DirNode || children.isEmpty()) this else DirNode(name, DirState.DeletedDir, emptyList())
+    fun List<Node>.expandDeleted(): List<Diff> = map {
+        when (it) {
+            is FileNode -> FileDiff(it.name, FileState.DeletedFile, null)
+            is DirNode -> DirDiff(
+                it.name, DirState.DeletedDir, if (expandDeleted) it.children.expandDeleted() else emptyList(), null
+            )
+        }
+    }
 
-    /** [oldDir] is the node of the old tree at [parent] (`null` if there is none, or it's a file). */
-    fun diffChildren(oldDir: DirNode?, newDir: DirNode, parent: NodePath, debugIndent: Int): List<Node> {
+    fun diffChildren(oldDir: DirNode?, newDir: DirNode, parent: NodePath, debugIndent: Int): List<Diff> {
         fun debug(message: String) = println("${"|   ".repeat(debugIndent)}$message")
-        if (DEBUG) debug("> parent=`$parent` oldDir=$oldDir newDir=$newDir")
-        val changed: List<Node> = newDir.children.mapNotNull { new: Node ->
-            val old: Node? = oldDir?.findChild(new.name)
+        if (DEBUG) debug("> parent=${parent.ifEmpty { ROOT }} oldDir=$oldDir newDir=$newDir")
+        val children = newDir.children.mapNotNull { new ->
+            val old = oldDir?.findChild(new.name)
             if (DEBUG) debug(">> old=$old new=$new")
             when (new) {
                 is FileNode -> diffFile(old, new)
-                is DirNode -> diffDir(old, new, parent.append(new), debugIndent)
+                is DirNode -> diffDir(old, new, parent.appendName(new.name), debugIndent)
             }.apply { if (DEBUG) debug("<< $this") }
         }
         return run {
-            if (oldDir !is DirNode) return@run changed
-            val deleted: List<Node> = oldDir.children.filter { newDir.findChild(it.name) == null }.map { it.expandDeleted() }
-            if (DEBUG) debug("changed=${changed.names()} deleted=${deleted.names()}")
-            (changed + deleted).sortedBy(Node::name)
+            if (oldDir !is DirNode) return@run children
+            val deleted = oldDir.children.filter { newDir.findChild(it.name) == null }.expandDeleted()
+            if (DEBUG) debug("children=${children.names()} deleted=${deleted.names()}")
+            (children + deleted).sortedBy(Diff::name)
         }.apply { if (DEBUG) debug("< $this") }
     }
 
-    private fun diffFile(old: Node?, newFile: FileNode): Node? {
-        val newFileId: Id = signatures.fileId(newFile)
+    private fun diffFile(old: Node?, newFile: FileNode): Diff? {
+        val newFileId = signatures.fileId(newFile)
         if (old is FileNode && signatures.fileId(old) == newFileId) return null // unchanged
+        val copiedPaths = oldIndex.fileIdToPaths[newFileId]
         return when (old) {
-            null -> FileNode(newFile.name, FileState.NewFile)
-            is FileNode -> FileNode(newFile.name, FileState.ChangedFile)
-            is DirNode -> DirNode(newFile.name, DirState.DirToFile, if (expandDeleted) old.children else emptyList())
-        }.apply { copiedPaths = oldIndex.fileIdToPaths[newFileId] }
+            null -> FileDiff(newFile.name, FileState.NewFile, copiedPaths)
+            is FileNode -> FileDiff(newFile.name, FileState.ChangedFile, copiedPaths)
+            is DirNode -> DirDiff(
+                newFile.name, DirState.DirToFile, if (expandDeleted) old.children.expandDeleted() else emptyList(), copiedPaths
+            )
+        }
     }
 
-    private fun diffDir(old: Node?, newDir: DirNode, path: NodePath, debugIndent: Int): DirNode? {
-        val state: DirState = when (old) {
-            null -> DirState.NewDir
-            is FileNode -> DirState.FileToDir
-            is DirNode -> DirState.KeptDir
-        }
-        if (newDir.children.isEmpty()) {
-            val oldChildren: List<Node> = (old as? DirNode)?.children.orEmpty()
-            if (state == DirState.KeptDir && oldChildren.isEmpty()) return null // empty dir stays empty
-            return DirNode(newDir.name, state, oldChildren.map { it.expandDeleted() }) // the old children are deleted
-        }
-        val newDirId: Id = signatures.dirId(newDir)
+    private fun diffDir(old: Node?, newDir: DirNode, path: NodePath, debugIndent: Int): DirDiff? {
+        val newDirId = signatures.dirId(newDir)
         if (old is DirNode && signatures.dirId(old) == newDirId) return null // unchanged
-        val copiedPaths: List<NodePath>? = oldIndex.dirIdToPaths[newDirId]
-        // a copied new directory is covered by its copy; a kept directory always lists its own changes
-        val changed: List<Node> = if (copiedPaths != null && state != DirState.KeptDir) emptyList() else {
-            diffChildren(old as? DirNode, newDir, path, debugIndent + 1)
-                .apply { check(isNotEmpty()) { "signatures of `$path` differ but no child differs" } }
-        }
-        return DirNode(newDir.name, state, changed).apply { this.copiedPaths = copiedPaths }
+        val copiedPaths = oldIndex.dirIdToPaths[newDirId]
+        val children = if (copiedPaths != null && old !is DirNode) emptyList() else diffChildren(
+            old as? DirNode, newDir, path, debugIndent + 1
+        )
+        return DirDiff(
+            newDir.name,
+            when (old) {
+                null -> DirState.NewDir
+                is FileNode -> DirState.FileToDir
+                is DirNode -> DirState.KeptDir
+            },
+            children,
+            copiedPaths,
+        )
     }
 }
 
-private fun Node.requireDeleted(): Unit = when (this) {
-    is FileNode -> require(state == FileState.DeletedFile)
-    is DirNode -> {
-        require(state == DirState.DeletedDir)
-        children.forEach(Node::requireDeleted)
-    }
+fun Appendable.printDiff(oldRoot: DirNode, newRoot: DirNode, expandDeleted: Boolean) {
+    printDiff(diff(oldRoot, newRoot, expandDeleted), 0)
 }

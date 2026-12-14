@@ -2,7 +2,6 @@ package ch.softappeal.diff
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -18,26 +17,22 @@ fun assertString(expected: String, print: Appendable.() -> Unit) {
 }
 
 class NodeBuilder {
-    val children = mutableListOf<Node>()
+    private val children = mutableListOf<Node>()
+    fun sortedChildren() = children.sortedChildren()
 
     fun file(name: String, digest: Byte) {
-        children.add(FileNode(name, FileState.DeletedFile, Digest(byteArrayOf(digest))))
+        children.add(FileNode(name, Digest(byteArrayOf(digest))))
     }
 
-    fun dir(name: String, block: NodeBuilder.() -> Unit = {}) {
-        val builder = NodeBuilder()
-        builder.block()
-        children.add(DirNode(name, DirState.DeletedDir, builder.children.sortedBy(Node::name)))
+    fun dir(name: String, block: NodeBuilder.() -> Unit = {}): Unit = NodeBuilder().let {
+        it.block()
+        children.add(DirNode(name, it.sortedChildren()))
     }
 }
 
-fun root(block: NodeBuilder.() -> Unit): DirNode {
-    val builder = NodeBuilder()
-    builder.block()
-    return DirNode("", DirState.DeletedDir, builder.children.sortedBy(Node::name))
-}
+fun root(block: NodeBuilder.() -> Unit) = DirNode("", NodeBuilder().apply { block() }.sortedChildren())
 
-val TestRoot = root {
+val TestTree = root {
     file("a1", 1)
     dir("dir") {
         file("a2", 1)
@@ -51,21 +46,17 @@ val TestRoot = root {
 
 class NodeTest {
     @Test
-    fun isStrictSorted() {
-        val a = FileNode("a", FileState.NewFile)
-        val b = FileNode("b", FileState.NewFile)
-        DirNode("", DirState.KeptDir, listOf())
-        DirNode("", DirState.KeptDir, listOf(a))
-        DirNode("", DirState.KeptDir, listOf(a, b))
-        assertFails { DirNode("", DirState.KeptDir, listOf(a, a)) }
-        assertFails { DirNode("", DirState.KeptDir, listOf(b, a)) }
+    fun nodePath() {
+        assertEquals("a/b", "a".appendName("b"))
+        assertEquals("b", "a/b".nodeName())
     }
 
     @Test
-    fun findChild() {
-        assertNull(TestRoot.findChild("a2"))
-        assertEquals("a1", TestRoot.findChild("a1")!!.name)
-        assertEquals("c", TestRoot.findChild("c")!!.name)
+    fun illegalNodeName() {
+        assertEquals(
+            "node name `a/b` must not contain `/`",
+            assertFailsWith<IllegalArgumentException> { FileNode("a/b", Digest(byteArrayOf())) }.message,
+        )
     }
 
     @Test
@@ -80,15 +71,24 @@ class NodeTest {
     }
 
     @Test
-    fun illegalNodeName() {
-        assertFailsWith<IllegalArgumentException> { FileNode("a/b", FileState.NewFile) }
+    fun findChild() {
+        assertNull(TestTree.findChild("a2"))
+        assertEquals("a1", TestTree.findChild("a1")!!.name)
+        assertEquals("c", TestTree.findChild("c")!!.name)
+    }
+
+    @Test
+    fun debug() {
+        assertEquals("file", FileNode("file", Digest(byteArrayOf())).toString())
+        assertEquals("dir[]", DirNode("dir", emptyList()).toString())
+        assertEquals("<root>[a1, b1, c, dir]", TestTree.toString())
     }
 
     @Test
     fun printNode() {
         assertString(
             """
-                - ``
+                - <root>
                     - `a1` `AQ==`
                     - `b1` `Ag==`
                     - `c` `Aw==`
@@ -98,6 +98,37 @@ class NodeTest {
                         - `b2` `Ag==`
                         - `c` `BA==`
             """
-        ) { printNode(TestRoot, false) }
+        ) { printNode(TestTree) }
+    }
+
+    @Test
+    fun noDuplicates() {
+        assertString(
+            ""
+        ) {
+            printDuplicates(
+                root {
+                    file("a", 0)
+                    file("b", 1)
+                }
+            )
+        }
+    }
+
+    @Test
+    fun duplicates() {
+        assertString(
+            """
+                - duplicates:
+                    - `AQ==`
+                        - `/a1`
+                        - `/dir/a2`
+                        - `/dir/a3`
+                    - `Ag==`
+                        - `/b1`
+                        - `/dir/b2`
+
+            """
+        ) { printDuplicates(TestTree) }
     }
 }

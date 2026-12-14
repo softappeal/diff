@@ -37,7 +37,7 @@ class MainTest {
                         - `/d/a.txt`
                 
                 snapshot:
-                - ``
+                - <root>
                     - `a.txt` `X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=`
                     - `d`
                         - `a.txt` `X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k=`
@@ -56,7 +56,7 @@ class MainTest {
                         - `/d/a.txt`
                 
                 changes:
-                - ``
+                - <root>
 
             """
         )
@@ -71,7 +71,7 @@ class MainTest {
                         - `/d/a.txt`
                 
                 changes:
-                - ``
+                - <root>
 
             """,
             expandDeleted = true,
