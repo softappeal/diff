@@ -24,6 +24,8 @@ private class Signatures {
     private val dirToId = mutableMapOf<DirNode, Id>()
     private val signaturesToId = mutableMapOf<List<Signature>, Id>()
 
+    // The recursive call of dirId modifies dirToId while we are inside its getOrPut;
+    // that is fine because getOrPut is get + compute + put (not computeIfAbsent).
     fun dirId(dir: DirNode): Id = dirToId.getOrPut(dir) {
         val signatures = dir.children.map { child ->
             when (child) {
@@ -31,6 +33,7 @@ private class Signatures {
                 is DirNode -> Signature(child.name, true, dirId(child))
             }
         }
+        // Equal signature lists share one id. This must come after the children are processed, because they are part of the key.
         signaturesToId.getOrPut(signatures) { signaturesToId.size }
     }
 }
@@ -46,15 +49,17 @@ private class Index(root: DirNode, signatures: Signatures) {
     val dirIdToPaths = mutableMapOf<Id, MutableList<NodePath>>()
 
     init {
+        // A path is added before the children of a directory are visited, and the children are sorted by name,
+        // so the paths in each list are in pre-order (e.g. `/a/f` before `/a-b`; plain string order would be the opposite).
         fun addChildren(dir: DirNode, parent: NodePath) {
-            for (node in dir.children) {
-                val path = parent.appendName(node.name)
-                when (node) {
-                    is FileNode -> fileIdToPaths.getOrPut(signatures.fileId(node)) { mutableListOf() }.add(path)
+            for (child in dir.children) {
+                val path = parent.appendName(child.name)
+                when (child) {
+                    is FileNode -> fileIdToPaths.getOrPut(signatures.fileId(child)) { mutableListOf() }.add(path)
                     is DirNode -> {
-                        if (node.children.isEmpty()) continue // empty directories are ignored
-                        dirIdToPaths.getOrPut(signatures.dirId(node)) { mutableListOf() }.add(path)
-                        addChildren(node, path)
+                        if (child.children.isEmpty()) continue // empty directories are not indexed (and there is nothing to recurse into)
+                        dirIdToPaths.getOrPut(signatures.dirId(child)) { mutableListOf() }.add(path)
+                        addChildren(child, path)
                     }
                 }
             }
@@ -65,6 +70,7 @@ private class Index(root: DirNode, signatures: Signatures) {
 
 /** @property copiedPaths the paths in the old tree whose content is identical to the content of this node */
 sealed class Diff(val name: String, val copiedPaths: List<NodePath>?) {
+    // toString is for debugging only.
     fun toString(data: String) = "${name.ifEmpty { ROOT }}:$data${if (copiedPaths != null) "<$copiedPaths" else ""}"
 }
 
@@ -98,7 +104,7 @@ private fun Appendable.printDiff(diff: Diff, indent: Int): Unit = with(diff) {
             appendLine()
         }
         is DirDiff -> {
-            if (state != DirState.KeptDir) append(" $state")
+            if (state != DirState.KeptDir) append(" $state") // KeptDir is the normal case and is not printed
             copiedPaths()
             appendLine()
             children.forEach { printDiff(it, indent + 1) }
@@ -139,6 +145,8 @@ private fun Appendable.printDiff(diff: Diff, indent: Int): Unit = with(diff) {
  *   `true`: they contain the whole old subtree (for processing per file, e.g. a patch or a sync plan).
  */
 fun diff(oldRoot: DirNode, newRoot: DirNode, expandDeleted: Boolean): DirDiff {
+    // One Signatures instance for both trees, so that equal content gets equal ids across the trees.
+    // The index of the old tree is built first; it is the source of all copiedPaths.
     val signatures = Signatures()
     return DirDiff(
         "",
@@ -161,6 +169,10 @@ private class Differ(private val signatures: Signatures, private val oldIndex: I
         }
     }
 
+    /**
+     * Differences of the children of [newDir] compared to [oldDir], sorted by name.
+     * [oldDir] is `null` if there is no directory at this path in the old tree (new directory or file replaced by directory).
+     */
     fun diffChildren(oldDir: DirNode?, newDir: DirNode, parent: NodePath, debugIndent: Int): List<Diff> {
         fun debug(message: String) = println("${"|   ".repeat(debugIndent)}$message")
         if (DEBUG) debug("> parent=${parent.ifEmpty { ROOT }} oldDir=$oldDir newDir=$newDir")
@@ -173,16 +185,18 @@ private class Differ(private val signatures: Signatures, private val oldIndex: I
             }.apply { if (DEBUG) debug("<< $this") }
         }
         return run {
-            if (oldDir !is DirNode) return@run children
-            val deleted = oldDir.children.filter { newDir.findChild(it.name) == null }.expandDeleted()
-            if (DEBUG) debug("children=${children.names()} deleted=${deleted.names()}")
-            (children + deleted).sortedBy(Diff::name)
+            if (oldDir == null) return@run children // nothing can be deleted; children are already sorted like newDir.children
+            // Old nodes without a node of the same name in the new directory (a changed type is handled by diffFile/diffDir).
+            val oldDeleted = oldDir.children.filter { newDir.findChild(it.name) == null }.expandDeleted()
+            if (DEBUG) debug("children=${children.names()} oldDeleted=${oldDeleted.names()}")
+            (children + oldDeleted).sortedBy(Diff::name) // merge: deleted nodes belong between the others
         }.apply { if (DEBUG) debug("< $this") }
     }
 
     private fun diffFile(old: Node?, newFile: FileNode): Diff? {
         val newFileId = signatures.fileId(newFile)
         if (old is FileNode && signatures.fileId(old) == newFileId) return null // unchanged
+        // The sources may be anything in the old tree, even files inside a directory that is replaced by this file (DirToFile).
         val copiedPaths = oldIndex.fileIdToPaths[newFileId]
         return when (old) {
             null -> FileDiff(newFile.name, FileState.NewFile, copiedPaths)
@@ -196,7 +210,10 @@ private class Differ(private val signatures: Signatures, private val oldIndex: I
     private fun diffDir(old: Node?, newDir: DirNode, path: NodePath, debugIndent: Int): DirDiff? {
         val newDirId = signatures.dirId(newDir)
         if (old is DirNode && signatures.dirId(old) == newDirId) return null // unchanged
-        val copiedPaths = oldIndex.dirIdToPaths[newDirId]
+        val copiedPaths = oldIndex.dirIdToPaths[newDirId] // always null for empty directories, they are not indexed
+        // A copy has no children, because the copy covers its whole content. A directory that exists in both trees (KeptDir)
+        // is the exception: there the differences are the useful information and copiedPaths is just additional.
+        // A directory that is not a copy lists its new children, each of which may be a copy again.
         val children = if (copiedPaths != null && old !is DirNode) emptyList() else diffChildren(
             old as? DirNode, newDir, path, debugIndent + 1
         )
