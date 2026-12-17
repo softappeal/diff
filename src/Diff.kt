@@ -211,22 +211,18 @@ private class Differ(private val signatures: Signatures, private val oldIndex: I
         val newDirId = signatures.dirId(newDir)
         if (old is DirNode && signatures.dirId(old) == newDirId) return null // unchanged
         val copiedPaths = oldIndex.dirIdToPaths[newDirId] // always null for empty directories, they are not indexed
+        val state = when (old) {
+            null -> DirState.NewDir
+            is FileNode -> DirState.FileToDir
+            is DirNode -> DirState.KeptDir
+        }
         // A copy has no children, because the copy covers its whole content. A directory that exists in both trees (KeptDir)
         // is the exception: there the differences are the useful information and copiedPaths is just additional.
         // A directory that is not a copy lists its new children, each of which may be a copy again.
-        val children = if (copiedPaths != null && old !is DirNode) emptyList() else diffChildren(
-            old as? DirNode, newDir, path, debugIndent + 1
-        )
-        return DirDiff(
-            newDir.name,
-            when (old) {
-                null -> DirState.NewDir
-                is FileNode -> DirState.FileToDir
-                is DirNode -> DirState.KeptDir
-            },
-            children,
-            copiedPaths,
-        )
+        val children = if (state != DirState.KeptDir && copiedPaths != null) emptyList() else {
+            diffChildren(old as? DirNode, newDir, path, debugIndent + 1)
+        }
+        return DirDiff(newDir.name, state, children, copiedPaths)
     }
 }
 
