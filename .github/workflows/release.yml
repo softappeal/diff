@@ -15,5 +15,5 @@ jobs:
         cp build/bin/linuxArm64/releaseExecutable/diff.kexe diff-$version-linuxArm64.kexe
         cp build/bin/linuxX64/releaseExecutable/diff.kexe   diff-$version-linuxX64.kexe
         cp build/bin/mingwX64/releaseExecutable/diff.exe    diff-$version-mingwX64.exe
-        ,/smoke-test.release.sh
+        ./smoke-test.release.sh
         gh release create $version diff-$version*
