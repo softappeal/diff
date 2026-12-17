@@ -2,12 +2,15 @@
 on:
   workflow_call:
     inputs:
+      runner:
+        type: string
+        required: true
       run:
         type: string
         required: true
 jobs:
   main:
-    runs-on: ubuntu-latest # ubuntu-latest macos-latest windows-latest
+    runs-on: ${{ inputs.runner }}
     steps:
       - uses: actions/checkout@v7
         with:

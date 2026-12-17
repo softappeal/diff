@@ -69,7 +69,7 @@ private fun Appendable.tool(rootPath: NodePath, digestName: String, snapshotPath
 
 fun Appendable.tool(vararg args: String) {
     if (!(args.size == 3 || (args.size == 4 && args[3] == "--expand-deleted"))) throw IllegalArgumentException(
-        "usage: <root-path> <digest-algorithm> <snapshot-path> [--expand-deleted]"
+        "usage of diff $VERSION: <root-path> <digest-algorithm> <snapshot-path> [--expand-deleted]"
     )
     tool(args[0], args[1], args[2], args.size == 4)
 }

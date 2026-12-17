@@ -5,6 +5,7 @@ jobs:
     uses: ./.github/workflows/common.yml
     secrets: inherit
     with:
+      runner: macos-latest
       run: |
         version=$(git describe)
         sed -i "" "s/<unknown>/$version/g" src/Main.kt test/MainTest.kt
@@ -14,4 +15,5 @@ jobs:
         cp build/bin/linuxArm64/releaseExecutable/diff.kexe diff-$version-linuxArm64.kexe
         cp build/bin/linuxX64/releaseExecutable/diff.kexe   diff-$version-linuxX64.kexe
         cp build/bin/mingwX64/releaseExecutable/diff.exe    diff-$version-mingwX64.exe
+        ,/smoke-test.release.sh
         gh release create $version diff-$version*
