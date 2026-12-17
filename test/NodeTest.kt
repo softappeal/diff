@@ -79,7 +79,7 @@ class NodeTest {
 
     @Test
     fun debug() {
-        assertEquals("file", FileNode("file", Digest(byteArrayOf())).toString())
+        assertEquals("file:AA==", FileNode("file", Digest(byteArrayOf(0))).toString())
         assertEquals("dir[]", DirNode("dir", emptyList()).toString())
         assertEquals("<root>[a1, b1, c, dir]", TestTree.toString())
     }

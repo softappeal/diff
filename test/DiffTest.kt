@@ -1,16 +1,39 @@
 package ch.softappeal.diff
 
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-private fun assertDiff(old: DirNode, new: DirNode, expected: String, expandDeleted: Boolean = false) {
-    assertString(expected) { printDiff(old, new, expandDeleted) }
+private val SEPARATOR = "-".repeat(80)
+
+private fun assertDiffPrintDiff(oldRoot: DirNode, newRoot: DirNode, expandDeleted: Boolean): String {
+    val debug = false
+    if (debug) {
+        println(SEPARATOR)
+        println("expandDeleted: $expandDeleted")
+        println()
+        println(toString { printNode(oldRoot) })
+        println(toString { printNode(newRoot) })
+    }
+    val diff = diff(oldRoot, newRoot, expandDeleted, debug)
+    val printDiff = toString { printDiff(diff) }
+    if (debug) {
+        println()
+        println(printDiff)
+    }
+    val refDiff = refDiff(oldRoot, newRoot, expandDeleted)
+    assertEquals(diff.toRefDiff(), refDiff)
+    return printDiff
 }
 
-/** Checks both modes; [expectedExpanded] is the result for `expandDeleted = true` (by default the same as [expected]). */
-private fun assertDiffBothModes(old: DirNode, new: DirNode, expected: String, expectedExpanded: String = expected) {
-    assertDiff(old, new, expected)
-    assertDiff(old, new, expectedExpanded, expandDeleted = true)
+private fun assertDiff(oldRoot: DirNode, newRoot: DirNode, expected: String, expandDeleted: Boolean = false) {
+    val diffString = assertDiffPrintDiff(oldRoot, newRoot, expandDeleted)
+    assertString(expected) { append(diffString) }
+}
+
+private fun assertDiffBothModes(oldRoot: DirNode, newRoot: DirNode, expected: String, expectedExpanded: String = expected) {
+    assertDiff(oldRoot, newRoot, expected)
+    assertDiff(oldRoot, newRoot, expectedExpanded, expandDeleted = true)
 }
 
 class DiffTest {
@@ -819,4 +842,150 @@ class DiffTest {
     }
 
     // endregion
+
+    // region Random Trees
+
+    @Test
+    fun randomTreesAgreeWithReferenceImplementation() {
+        val random = Random(1234)
+
+        fun randomTree(): DirNode {
+            val maxDepth = 3
+            val maxChildren = 5
+            val dirProbability = 4
+            val numberOfDigests: Byte = 8
+            fun makeDir(name: String, depth: Int): DirNode {
+                val numberOfChildren = random.nextInt(0, maxChildren)
+                val childrenNames = (0 until numberOfChildren).map { "${depth}_$it" }
+                return DirNode(
+                    name,
+                    childrenNames.map { childName ->
+                        if (depth < maxDepth && random.nextInt(dirProbability) == 0) makeDir(childName, depth + 1) else {
+                            FileNode(childName, Digest(byteArrayOf(random.nextInt(0, numberOfDigests.toInt()).toByte())))
+                        }
+                    }.sortedBy(Node::name)
+                )
+            }
+            return makeDir("", 0)
+        }
+
+        repeat(10_000) {
+            val oldRoot = randomTree()
+            val newRoot = randomTree()
+            for (expandDeleted in listOf(false, true)) {
+                val _ = assertDiffPrintDiff(oldRoot, newRoot, expandDeleted)
+            }
+        }
+    }
+
+    // endregion
+
+}
+
+/** note: node type (file or dir) is not needed because the names of the states in file/diff are disjunct */
+private data class RefDiff(val name: String, val state: String, val copiedPaths: List<String>?, val children: List<RefDiff>)
+
+private fun DirDiff.toRefDiff(): RefDiff = RefDiff(
+    name, state.name, copiedPaths,
+    children.map { child ->
+        when (child) {
+            is FileDiff -> RefDiff(child.name, child.state.name, child.copiedPaths, emptyList())
+            is DirDiff -> child.toRefDiff()
+        }
+    },
+)
+
+/**
+ * This implementation is not fast, but correct. That's ok for the small trees in the tests.
+ * By intention, this implementation does not share the mechanisms under test, so a bug in it would show up as a mismatch.
+ */
+private fun refDiff(oldRoot: DirNode, newRoot: DirNode, expandDeleted: Boolean): RefDiff {
+    fun fileSignature(file: FileNode) = "F:${file.digest}"
+
+    fun dirSignature(dir: DirNode): String =
+        "D:[" + dir.children.joinToString("|") { child ->
+            when (child) {
+                is FileNode -> "${child.name}:${fileSignature(child)}"
+                is DirNode -> "${child.name}:${dirSignature(child)}"
+            }
+        } + "]"
+
+    fun allOldFilePaths(root: DirNode): Map<String, List<String>> {
+        val result = linkedMapOf<String, MutableList<String>>()
+        fun visit(dir: DirNode, parent: String) {
+            dir.children.forEach { child ->
+                val path = "$parent/${child.name}"
+                when (child) {
+                    is FileNode -> result.getOrPut(fileSignature(child)) { mutableListOf() }.add(path)
+                    is DirNode -> visit(child, path)
+                }
+            }
+        }
+        visit(root, "")
+        return result
+    }
+
+    fun allOldDirPaths(root: DirNode): Map<String, List<String>> {
+        val result = linkedMapOf<String, MutableList<String>>()
+        fun visit(dir: DirNode, parent: String) {
+            dir.children.forEach { child ->
+                if (child !is DirNode) return@forEach
+                val path = "$parent/${child.name}"
+                if (child.children.isNotEmpty()) result.getOrPut(dirSignature(child)) { mutableListOf() }.add(path)
+                visit(child, path)
+            }
+        }
+        visit(root, "")
+        return result
+    }
+
+    val oldFiles = allOldFilePaths(oldRoot)
+    val oldDirs = allOldDirPaths(oldRoot)
+
+    fun deleted(node: Node): RefDiff = when (node) {
+        is FileNode -> RefDiff(node.name, FileState.DeletedFile.name, null, emptyList())
+        is DirNode -> RefDiff(
+            node.name, DirState.DeletedDir.name, null,
+            if (expandDeleted) node.children.map(::deleted) else emptyList(),
+        )
+    }
+
+    fun children(oldDir: DirNode?, newDir: DirNode, parent: String): List<RefDiff> {
+        val result = newDir.children.mapNotNull { new ->
+            val old = oldDir?.children?.firstOrNull { it.name == new.name }
+            val path = "$parent/${new.name}"
+            when (new) {
+                is FileNode -> {
+                    if (old is FileNode && fileSignature(old) == fileSignature(new)) null else when (old) {
+                        null -> RefDiff(new.name, FileState.NewFile.name, oldFiles[fileSignature(new)], emptyList())
+                        is FileNode -> RefDiff(new.name, FileState.ChangedFile.name, oldFiles[fileSignature(new)], emptyList())
+                        is DirNode -> RefDiff(
+                            new.name, DirState.DirToFile.name, oldFiles[fileSignature(new)],
+                            if (expandDeleted) old.children.map(::deleted) else emptyList(),
+                        )
+                    }
+                }
+                is DirNode -> {
+                    val signature = dirSignature(new)
+                    if (old is DirNode && dirSignature(old) == signature) null else {
+                        val state = when (old) {
+                            null -> DirState.NewDir
+                            is FileNode -> DirState.FileToDir
+                            is DirNode -> DirState.KeptDir
+                        }
+                        val copies = if (new.children.isEmpty()) null else oldDirs[signature]
+                        RefDiff(
+                            new.name, state.name, copies,
+                            if (state != DirState.KeptDir && copies != null) emptyList() else children(old as? DirNode, new, path)
+                        )
+                    }
+                }
+            }
+        }.toMutableList()
+        oldDir?.children
+            ?.filter { old -> newDir.children.none { it.name == old.name } }
+            ?.mapTo(result, ::deleted)
+        return result.sortedBy(RefDiff::name)
+    }
+    return RefDiff("", DirState.KeptDir.name, null, children(oldRoot, newRoot, ""))
 }

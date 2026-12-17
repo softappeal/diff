@@ -26,7 +26,7 @@ class Digest(val bytes: ByteArray) {
 }
 
 class FileNode(name: String, var digest: Digest) : Node(name) {
-    override fun toString() = name
+    override fun toString() = "$name:$digest"
 }
 
 const val ROOT = "<root>"
