@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
+import org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.springframework.boot.gradle.tasks.bundling.BootJar
 
@@ -21,6 +22,7 @@ fun KotlinNativeTarget.binaries() {
 
 val onlyJvm = false
 
+@OptIn(ExperimentalKotlinGradlePluginApi::class)
 kotlin {
 
     jvm()
@@ -31,7 +33,6 @@ kotlin {
         mingwX64 { binaries() }
     }
 
-    @OptIn(ExperimentalKotlinGradlePluginApi::class)
     applyDefaultHierarchyTemplate {
         common {
             group("native") {
@@ -81,6 +82,8 @@ kotlin {
             }
         }
     }
+
+    returnValueCheckerMode = ReturnValueCheckerMode.Full // is also set for returnValueCheckerModeForTests
 
     compilerOptions {
         extraWarnings.set(true)

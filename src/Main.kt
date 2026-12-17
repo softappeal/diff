@@ -52,18 +52,18 @@ private fun Appendable.tool(rootPath: NodePath, digestName: String, snapshotPath
     appendLine("diff $VERSION")
     appendLine()
     val digestAlgorithm = DigestAlgorithm(digestName)
-    val newNode = createNode(FilePath(rootPath), digestAlgorithm)
-    printDuplicates(newNode)
+    val newRoot = createNode(FilePath(rootPath), digestAlgorithm)
+    printDuplicates(newRoot)
     val snapshot = FilePath(snapshotPath)
     if (!snapshot.exists()) {
         appendLine("snapshot:")
-        printNode(newNode)
+        printNode(newRoot)
     } else {
         appendLine("changes:")
-        val oldNode = snapshot.readBytes().fromByteArray(digestAlgorithm.length)
-        printDiff(oldNode, newNode, expandDeleted)
+        val oldRoot = snapshot.readBytes().fromByteArray(digestAlgorithm.length)
+        printDiff(diff(oldRoot, newRoot, expandDeleted))
     }
-    snapshot.writeBytes(newNode.toByteArray())
+    snapshot.writeBytes(newRoot.toByteArray())
     appendLine()
 }
 

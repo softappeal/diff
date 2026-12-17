@@ -8,41 +8,55 @@ import kotlin.test.assertNull
 
 fun toString(print: Appendable.() -> Unit) = StringBuilder().apply { print() }.toString()
 
+fun assertString(expected: String, actual: String) {
+    assertEquals("$expected\n".trimIndent(), actual)
+}
+
 fun assertString(expected: String, print: Appendable.() -> Unit) {
-    val e = "$expected\n".trimIndent()
-    val s = toString { print() }
-    if (e == s) return
-    println(s)
-    assertEquals(e, s)
+    assertString(expected, toString { print() })
 }
 
-class NodeBuilder {
-    private val children = mutableListOf<Node>()
-    fun sortedChildren() = children.sortedChildren()
+const val ROOT_LINE = "- $ROOT"
+private const val ROOT_LINE_LENGTH = ROOT_LINE.length
 
-    fun file(name: String, digest: Byte) {
-        children.add(FileNode(name, Digest(byteArrayOf(digest))))
-    }
+/** Parses a tree in the format of [printNode], but without backticks: `- dir` and `- file:digest` (digest is a [Byte]). */
+fun parseNodeRoot(tree: String): DirNode {
+    require(tree.startsWith(ROOT_LINE)) { "tree must start with `$ROOT_LINE`" }
+    var pos = ROOT_LINE_LENGTH // always at the end of a line: the `\n` before the next line, or the end of the tree
 
-    fun dir(name: String, block: NodeBuilder.() -> Unit = {}): Unit = NodeBuilder().let {
-        it.block()
-        children.add(DirNode(name, it.sortedChildren()))
-    }
+    fun parseChildren(indent: Int): List<Node> = buildList {
+        while (pos < tree.length) {
+            var start = pos + 1 // start of the next line
+            while (start < tree.length && tree[start] == ' ') start++
+            if ((start - pos - 1) / 4 != indent) break // belongs to a parent (or has a bad indentation, see below)
+            val end = tree.indexOf('\n', start).let { if (it < 0) tree.length else it }
+            val node = tree.substring(start, end).removePrefix("- ")
+            pos = end
+            add(
+                if (':' in node)
+                    FileNode(node.substringBefore(':'), Digest(byteArrayOf(node.substringAfter(':').toByte())))
+                else
+                    DirNode(node, parseChildren(indent + 1))
+            )
+        }
+    }.sortedChildren()
+
+    val root = DirNode("", parseChildren(1))
+    require(pos == tree.length) { "bad indentation" }
+    return root
 }
 
-fun root(block: NodeBuilder.() -> Unit) = DirNode("", NodeBuilder().apply { block() }.sortedChildren())
-
-val TestTree = root {
-    file("a1", 1)
-    dir("dir") {
-        file("a2", 1)
-        file("b2", 2)
-        file("a3", 1)
-        file("c", 4)
-    }
-    file("b1", 2)
-    file("c", 3)
-}
+val TestTree = parseNodeRoot("""
+    - <root>
+        - a1:1
+        - dir
+            - a2:1
+            - b2:2
+            - a3:1
+            - c:4
+        - b1:2
+        - c:3
+""".trimIndent())
 
 class NodeTest {
     @Test
@@ -79,7 +93,7 @@ class NodeTest {
 
     @Test
     fun debug() {
-        assertEquals("file", FileNode("file", Digest(byteArrayOf())).toString())
+        assertEquals("file:AA==", FileNode("file", Digest(byteArrayOf(0))).toString())
         assertEquals("dir[]", DirNode("dir", emptyList()).toString())
         assertEquals("<root>[a1, b1, c, dir]", TestTree.toString())
     }
@@ -107,10 +121,7 @@ class NodeTest {
             ""
         ) {
             printDuplicates(
-                root {
-                    file("a", 0)
-                    file("b", 1)
-                }
+                DirNode("", listOf(FileNode("a", Digest(byteArrayOf(0))), FileNode("b", Digest(byteArrayOf(1)))))
             )
         }
     }
