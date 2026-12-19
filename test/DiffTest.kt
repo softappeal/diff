@@ -51,11 +51,15 @@ private fun parseRoot(lines: List<String>): DirNode {
 
 /** Splits [text] into trees, each starting with the line `- <root>`; the trees are returned as lists of lines. */
 private fun splitTrees(text: String): List<List<String>> {
-    val lines = "$text\n".trimIndent().lines()
+    val lines =
+        "$text\n".trimIndent().lines().dropLastWhile { it.isEmpty() } // no trailing empty line, so all trees are treated alike
     val starts = lines.indices.filter { lines[it] == "- $ROOT" }
     require(starts.isNotEmpty() && starts[0] == 0) { "text must start with `- $ROOT`" }
     return starts.indices.map { lines.subList(starts[it], starts.getOrElse(it + 1) { lines.size }) }
 }
+
+/** The expected text for [assertDiff]: [printDiff] ends every line with a newline. */
+private fun List<String>.toExpected() = joinToString("\n", postfix = "\n")
 
 /**
  * [oldRootNewRootDiffRoot] contains three trees, each starting with the line `- <root>`: the old tree, the new tree and the expected diff.
@@ -65,7 +69,7 @@ private fun assertDiffNew(oldRootNewRootDiffRoot: String, expandDeleted: Boolean
     val trees = splitTrees(oldRootNewRootDiffRoot)
     require(trees.size == 3) { "expected exactly three trees (old, new, diff), but got ${trees.size}" }
     val [oldLines, newLines, diffLines] = trees
-    assertDiff(parseRoot(oldLines), parseRoot(newLines), diffLines.joinToString("\n"), expandDeleted)
+    assertDiff(parseRoot(oldLines), parseRoot(newLines), diffLines.toExpected(), expandDeleted)
 }
 
 /**
@@ -78,8 +82,8 @@ private fun assertDiffBothModesNew(oldRootNewRootDiffRoot: String) {
     require(trees.size == 3 || trees.size == 4) { "expected three or four trees (old, new, diff[, expanded diff]), but got ${trees.size}" }
     val oldRoot = parseRoot(trees[0])
     val newRoot = parseRoot(trees[1])
-    val expected = trees[2].joinToString("\n")
-    val expectedExpanded = if (trees.size == 4) trees[3].joinToString("\n") else expected
+    val expected = trees[2].toExpected()
+    val expectedExpanded = if (trees.size == 4) trees[3].toExpected() else expected
     assertDiff(oldRoot, newRoot, expected)
     assertDiff(oldRoot, newRoot, expectedExpanded, expandDeleted = true)
 }
