@@ -31,8 +31,38 @@ private fun assertDiff(oldRoot: DirNode, newRoot: DirNode, expected: String, exp
     assertString(expected, printDiff)
 }
 
+/** Parses a tree in the format of [printNode], but without backticks: `- dir` and `- file:digest` (digest is a [Byte]). */
+private fun parseRoot(lines: List<String>): DirNode {
+    require(lines.first() == "- $ROOT") { "tree must start with `- $ROOT`" }
+    var pos = 1
+    fun indentOf(line: String) = (line.length - line.trimStart().length) / 4
+    fun NodeBuilder.parseChildren(indent: Int) {
+        while (pos < lines.size && indentOf(lines[pos]) == indent) {
+            val text = lines[pos++].trim().removePrefix("- ")
+            if (':' in text) file(text.substringBefore(':'), text.substringAfter(':').toByte())
+            else dir(text) { parseChildren(indent + 1) }
+        }
+    }
+
+    val root = root { parseChildren(1) }
+    require(pos == lines.size) { "bad indentation in line `${lines[pos]}`" }
+    return root
+}
+
+/**
+ * [oldRootNewRootDiffRoot] contains three trees, each starting with the line `- <root>`: the old tree, the new tree and the expected diff.
+ * The old and the new tree use the format `- dir` and `- file:digest`; the expected diff is in the format of [printDiff].
+ */
 private fun assertDiffNew(oldRootNewRootDiffRoot: String, expandDeleted: Boolean = false) {
-    // split oldRootNewRootDiffRoot into oldRoot, newRoot, and diffRoot
+    val lines = "$oldRootNewRootDiffRoot\n".trimIndent().lines()
+    val starts = lines.indices.filter { lines[it] == "- $ROOT" }
+    require(starts.size == 3 && starts[0] == 0) { "expected exactly three trees, each starting with `- $ROOT`" }
+    val [oldLines, newLines, diffLines] = listOf(
+        lines.subList(starts[0], starts[1]),
+        lines.subList(starts[1], starts[2]),
+        lines.subList(starts[2], lines.size),
+    )
+    assertDiff(parseRoot(oldLines), parseRoot(newLines), diffLines.joinToString("\n"), expandDeleted)
 }
 
 private fun assertDiffBothModes(oldRoot: DirNode, newRoot: DirNode, expected: String, expectedExpanded: String = expected) {
@@ -250,7 +280,7 @@ class DiffTest {
     )
 
     @Test
-    fun fileMovedOutOfDirectoryNew() = assertDiffNew(""""
+    fun fileMovedOutOfDirectoryNew() = assertDiffNew("""
         - <root>
             - d
                 - a:1
