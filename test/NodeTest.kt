@@ -8,12 +8,15 @@ import kotlin.test.assertNull
 
 fun toString(print: Appendable.() -> Unit) = StringBuilder().apply { print() }.toString()
 
-fun assertString(expected: String, print: Appendable.() -> Unit) {
+fun assertString(expected: String, actual: String) {
     val e = "$expected\n".trimIndent()
-    val s = toString { print() }
-    if (e == s) return
-    println(s)
-    assertEquals(e, s)
+    if (e == actual) return
+    println(actual)
+    assertEquals(e, actual)
+}
+
+fun assertString(expected: String, print: Appendable.() -> Unit) {
+    assertString(expected, toString { print() })
 }
 
 class NodeBuilder {

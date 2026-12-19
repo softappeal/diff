@@ -22,13 +22,13 @@ private fun assertDiffPrintDiff(oldRoot: DirNode, newRoot: DirNode, expandDelete
         println(printDiff)
     }
     val refDiff = refDiff(oldRoot, newRoot, expandDeleted)
-    assertEquals(diff.toRefDiff(), refDiff)
+    assertString(diff.toRefDiff().toString(), refDiff.toString())
     return printDiff
 }
 
 private fun assertDiff(oldRoot: DirNode, newRoot: DirNode, expected: String, expandDeleted: Boolean = false) {
-    val diffString = assertDiffPrintDiff(oldRoot, newRoot, expandDeleted)
-    assertString(expected) { append(diffString) }
+    val printDiff = assertDiffPrintDiff(oldRoot, newRoot, expandDeleted)
+    assertString(expected, printDiff)
 }
 
 private fun assertDiffBothModes(oldRoot: DirNode, newRoot: DirNode, expected: String, expectedExpanded: String = expected) {
