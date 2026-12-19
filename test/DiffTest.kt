@@ -26,7 +26,7 @@ private fun assertDiffPrintDiff(oldRoot: DirNode, newRoot: DirNode, expandDelete
     return printDiff
 }
 
-private fun assertDiffTrees(oldRoot: DirNode, newRoot: DirNode, expected: String, expandDeleted: Boolean = false) {
+private fun assertDiffTrees(oldRoot: DirNode, newRoot: DirNode, expected: String, expandDeleted: Boolean) {
     val printDiff = assertDiffPrintDiff(oldRoot, newRoot, expandDeleted)
     assertString(expected, printDiff)
 }
@@ -65,11 +65,11 @@ private fun List<String>.toExpected() = joinToString("\n", postfix = "\n")
  * [oldRootNewRootDiffRoot] contains three trees, each starting with the line `- <root>`: the old tree, the new tree and the expected diff.
  * The old and the new tree use the format `- dir` and `- file:digest`; the expected diff is in the format of [printDiff].
  */
-private fun assertDiff(oldRootNewRootDiffRoot: String, expandDeleted: Boolean = false) {
+private fun assertDiff(oldRootNewRootDiffRoot: String) {
     val trees = splitTrees(oldRootNewRootDiffRoot)
     require(trees.size == 3) { "expected exactly three trees (old, new, diff), but got ${trees.size}" }
     val [oldLines, newLines, diffLines] = trees
-    assertDiffTrees(parseRoot(oldLines), parseRoot(newLines), diffLines.toExpected(), expandDeleted)
+    assertDiffTrees(parseRoot(oldLines), parseRoot(newLines), diffLines.toExpected(), false)
 }
 
 /**
@@ -84,7 +84,7 @@ private fun assertDiffBothModes(oldRootNewRootDiffRoot: String) {
     val newRoot = parseRoot(trees[1])
     val expected = trees[2].toExpected()
     val expectedExpanded = if (trees.size == 4) trees[3].toExpected() else expected
-    assertDiffTrees(oldRoot, newRoot, expected)
+    assertDiffTrees(oldRoot, newRoot, expected, false)
     assertDiffTrees(oldRoot, newRoot, expectedExpanded, expandDeleted = true)
 }
 
