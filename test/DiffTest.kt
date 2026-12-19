@@ -26,7 +26,7 @@ private fun assertDiffPrintDiff(oldRoot: DirNode, newRoot: DirNode, expandDelete
     return printDiff
 }
 
-private fun assertDiff(oldRoot: DirNode, newRoot: DirNode, expected: String, expandDeleted: Boolean = false) {
+private fun assertDiffTrees(oldRoot: DirNode, newRoot: DirNode, expected: String, expandDeleted: Boolean = false) {
     val printDiff = assertDiffPrintDiff(oldRoot, newRoot, expandDeleted)
     assertString(expected, printDiff)
 }
@@ -58,48 +58,48 @@ private fun splitTrees(text: String): List<List<String>> {
     return starts.indices.map { lines.subList(starts[it], starts.getOrElse(it + 1) { lines.size }) }
 }
 
-/** The expected text for [assertDiff]: [printDiff] ends every line with a newline. */
+/** The expected text for [assertDiffTrees]: [printDiff] ends every line with a newline. */
 private fun List<String>.toExpected() = joinToString("\n", postfix = "\n")
 
 /**
  * [oldRootNewRootDiffRoot] contains three trees, each starting with the line `- <root>`: the old tree, the new tree and the expected diff.
  * The old and the new tree use the format `- dir` and `- file:digest`; the expected diff is in the format of [printDiff].
  */
-private fun assertDiffNew(oldRootNewRootDiffRoot: String, expandDeleted: Boolean = false) {
+private fun assertDiff(oldRootNewRootDiffRoot: String, expandDeleted: Boolean = false) {
     val trees = splitTrees(oldRootNewRootDiffRoot)
     require(trees.size == 3) { "expected exactly three trees (old, new, diff), but got ${trees.size}" }
     val [oldLines, newLines, diffLines] = trees
-    assertDiff(parseRoot(oldLines), parseRoot(newLines), diffLines.toExpected(), expandDeleted)
+    assertDiffTrees(parseRoot(oldLines), parseRoot(newLines), diffLines.toExpected(), expandDeleted)
 }
 
 /**
- * Like [assertDiffNew], but checks both modes of `expandDeleted`.
+ * Like [assertDiff], but checks both modes of `expandDeleted`.
  * [oldRootNewRootDiffRoot] contains the old tree, the new tree, the expected diff for `expandDeleted = false`
  * and optionally (if it differs) the expected diff for `expandDeleted = true`.
  */
-private fun assertDiffBothModesNew(oldRootNewRootDiffRoot: String) {
+private fun assertDiffBothModes(oldRootNewRootDiffRoot: String) {
     val trees = splitTrees(oldRootNewRootDiffRoot)
     require(trees.size == 3 || trees.size == 4) { "expected three or four trees (old, new, diff[, expanded diff]), but got ${trees.size}" }
     val oldRoot = parseRoot(trees[0])
     val newRoot = parseRoot(trees[1])
     val expected = trees[2].toExpected()
     val expectedExpanded = if (trees.size == 4) trees[3].toExpected() else expected
-    assertDiff(oldRoot, newRoot, expected)
-    assertDiff(oldRoot, newRoot, expectedExpanded, expandDeleted = true)
+    assertDiffTrees(oldRoot, newRoot, expected)
+    assertDiffTrees(oldRoot, newRoot, expectedExpanded, expandDeleted = true)
 }
 
 class DiffTest {
     // region Whole trees
 
     @Test
-    fun bothRootsEmpty() = assertDiffNew("""
+    fun bothRootsEmpty() = assertDiff("""
         - <root>
         - <root>
         - <root>
     """)
 
     @Test
-    fun unchangedTree() = assertDiffNew("""
+    fun unchangedTree() = assertDiff("""
         - <root>
             - dir1
                 - dir2
@@ -116,7 +116,7 @@ class DiffTest {
     """)
 
     @Test
-    fun newTree() = assertDiffNew("""
+    fun newTree() = assertDiff("""
         - <root>
         - <root>
             - dir1
@@ -133,7 +133,7 @@ class DiffTest {
     """)
 
     @Test
-    fun deletedTree() = assertDiffBothModesNew("""
+    fun deletedTree() = assertDiffBothModes("""
         - <root>
             - dir1
                 - dir2
@@ -153,7 +153,7 @@ class DiffTest {
     """)
 
     @Test
-    fun changesAtSeveralDepths() = assertDiffNew("""
+    fun changesAtSeveralDepths() = assertDiff("""
         - <root>
             - a
                 - f:1
@@ -188,7 +188,7 @@ class DiffTest {
     // region Files
 
     @Test
-    fun changedFileIsCopyOfDeletedFile() = assertDiffNew("""
+    fun changedFileIsCopyOfDeletedFile() = assertDiff("""
         - <root>
             - file:1
             - deleted:2
@@ -200,7 +200,7 @@ class DiffTest {
     """)
 
     @Test
-    fun swappedFiles() = assertDiffNew("""
+    fun swappedFiles() = assertDiff("""
         - <root>
             - a:1
             - b:2
@@ -213,7 +213,7 @@ class DiffTest {
     """)
 
     @Test
-    fun duplicateFilesListAllSources() = assertDiffNew("""
+    fun duplicateFilesListAllSources() = assertDiff("""
         - <root>
             - a1:1
             - a2:1
@@ -228,7 +228,7 @@ class DiffTest {
     """)
 
     @Test
-    fun fileMovedOutOfDirectory() = assertDiffNew("""
+    fun fileMovedOutOfDirectory() = assertDiff("""
         - <root>
             - d
                 - a:1
@@ -248,7 +248,7 @@ class DiffTest {
     // region Empty directories
 
     @Test
-    fun emptyDirectoriesAreReportedOnlyIfNewOrDeleted() = assertDiffNew("""
+    fun emptyDirectoriesAreReportedOnlyIfNewOrDeleted() = assertDiff("""
         - <root>
             - file:1
             - deleted
@@ -263,7 +263,7 @@ class DiffTest {
     """)
 
     @Test
-    fun directoriesBecomeEmpty() = assertDiffNew("""
+    fun directoriesBecomeEmpty() = assertDiff("""
         - <root>
             - dir1
                 - dir2
@@ -282,7 +282,7 @@ class DiffTest {
     """)
 
     @Test
-    fun emptyDirectoriesGetContent() = assertDiffNew("""
+    fun emptyDirectoriesGetContent() = assertDiff("""
         - <root>
             - dir1
                 - dir2
@@ -301,7 +301,7 @@ class DiffTest {
     """)
 
     @Test
-    fun deletedSubdirectoryInDirectoryThatBecomesEmpty() = assertDiffBothModesNew("""
+    fun deletedSubdirectoryInDirectoryThatBecomesEmpty() = assertDiffBothModes("""
         - <root>
             - d
                 - sub
@@ -321,7 +321,7 @@ class DiffTest {
     """)
 
     @Test
-    fun emptySubdirectoryIsPartOfDirectoryContent() = assertDiffBothModesNew("""
+    fun emptySubdirectoryIsPartOfDirectoryContent() = assertDiffBothModes("""
         - <root>
             - d
                 - a:1
@@ -341,7 +341,7 @@ class DiffTest {
     """)
 
     @Test
-    fun missingEmptyDirectoryPreventsDirectoryMatch() = assertDiffNew("""
+    fun missingEmptyDirectoryPreventsDirectoryMatch() = assertDiff("""
         - <root>
             - d
                 - a:1
@@ -356,7 +356,7 @@ class DiffTest {
     """)
 
     @Test
-    fun formerlyEmptyDirectoryMatchesOtherDirectory() = assertDiffNew("""
+    fun formerlyEmptyDirectoryMatchesOtherDirectory() = assertDiff("""
         - <root>
             - d
             - e
@@ -376,7 +376,7 @@ class DiffTest {
     // region Replacing files and directories
 
     @Test
-    fun fileToEmptyDir() = assertDiffNew("""
+    fun fileToEmptyDir() = assertDiff("""
         - <root>
             - x:1
         - <root>
@@ -386,7 +386,7 @@ class DiffTest {
     """)
 
     @Test
-    fun emptyDirToFile() = assertDiffBothModesNew("""
+    fun emptyDirToFile() = assertDiffBothModes("""
         - <root>
             - x
         - <root>
@@ -396,7 +396,7 @@ class DiffTest {
     """)
 
     @Test
-    fun fileToDir() = assertDiffBothModesNew("""
+    fun fileToDir() = assertDiffBothModes("""
         - <root>
             - dir:1
         - <root>
@@ -412,7 +412,7 @@ class DiffTest {
     """)
 
     @Test
-    fun dirToFile() = assertDiffBothModesNew("""
+    fun dirToFile() = assertDiffBothModes("""
         - <root>
             - dir
                 - deletedDir
@@ -432,7 +432,7 @@ class DiffTest {
     """)
 
     @Test
-    fun fileToDirThatCopiesDirectory() = assertDiffNew("""
+    fun fileToDirThatCopiesDirectory() = assertDiff("""
         - <root>
             - x:1
             - old
@@ -446,7 +446,7 @@ class DiffTest {
     """)
 
     @Test
-    fun fileToDirWithChildThatCopiesTheReplacedFile() = assertDiffNew("""
+    fun fileToDirWithChildThatCopiesTheReplacedFile() = assertDiff("""
         - <root>
             - x:1
             - y:2
@@ -462,7 +462,7 @@ class DiffTest {
     """)
 
     @Test
-    fun dirToFileThatMatchesFileOutsideRemovedDirectory() = assertDiffNew("""
+    fun dirToFileThatMatchesFileOutsideRemovedDirectory() = assertDiff("""
         - <root>
             - d
                 - a:1
@@ -475,7 +475,7 @@ class DiffTest {
     """)
 
     @Test
-    fun fileReplacedByDirWithSameContentIsNotUnchanged() = assertDiffNew("""
+    fun fileReplacedByDirWithSameContentIsNotUnchanged() = assertDiff("""
         - <root>
             - d
                 - x:1
@@ -493,7 +493,7 @@ class DiffTest {
     // region Copies and moves
 
     @Test
-    fun copyOfFileAndDirectory() = assertDiffNew("""
+    fun copyOfFileAndDirectory() = assertDiff("""
         - <root>
             - x:5
             - d
@@ -511,7 +511,7 @@ class DiffTest {
     """)
 
     @Test
-    fun nestedCopyOfUnchangedDirectory() = assertDiffNew("""
+    fun nestedCopyOfUnchangedDirectory() = assertDiff("""
         - <root>
             - a
                 - b
@@ -528,7 +528,7 @@ class DiffTest {
     """)
 
     @Test
-    fun copyOfChangedDirectory() = assertDiffNew("""
+    fun copyOfChangedDirectory() = assertDiff("""
         - <root>
             - d
                 - a:1
@@ -545,7 +545,7 @@ class DiffTest {
     """)
 
     @Test
-    fun renamedDirectoryListsAllIdenticalSources() = assertDiffNew("""
+    fun renamedDirectoryListsAllIdenticalSources() = assertDiff("""
         - <root>
             - dir
                 - toBeMoved
@@ -570,7 +570,7 @@ class DiffTest {
     """)
 
     @Test
-    fun renamedNodesInKeptDirectory() = assertDiffNew("""
+    fun renamedNodesInKeptDirectory() = assertDiff("""
         - <root>
             - keep
                 - f:7
@@ -590,7 +590,7 @@ class DiffTest {
     """)
 
     @Test // `/d/a` is new relative to the old `/d`; `d < /d/x` additionally says it's a copy
-    fun keptDirectoryThatMatchesItsOwnDescendant() = assertDiffNew("""
+    fun keptDirectoryThatMatchesItsOwnDescendant() = assertDiff("""
         - <root>
             - d
                 - x
@@ -605,7 +605,7 @@ class DiffTest {
     """)
 
     @Test
-    fun keptDirectoryThatMatchesOtherDirectoryListsItsChildren() = assertDiffNew("""
+    fun keptDirectoryThatMatchesOtherDirectoryListsItsChildren() = assertDiff("""
         - <root>
             - d
                 - a:1
@@ -623,7 +623,7 @@ class DiffTest {
     """)
 
     @Test
-    fun fileAndDirectoryWithSameNameDoNotMatch() = assertDiffNew("""
+    fun fileAndDirectoryWithSameNameDoNotMatch() = assertDiff("""
         - <root>
             - a
                 - x:1
@@ -638,7 +638,7 @@ class DiffTest {
     """)
 
     @Test // pre-order: `/a/f` comes before `/a-b` (plain string order would give the opposite)
-    fun copiedPathsArePreOrder() = assertDiffNew("""
+    fun copiedPathsArePreOrder() = assertDiff("""
         - <root>
             - a
                 - f:1
