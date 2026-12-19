@@ -31,6 +31,9 @@ private fun assertDiff(oldRoot: DirNode, newRoot: DirNode, expected: String, exp
     assertString(expected, printDiff)
 }
 
+private fun assertDiffNew(expected: String, expandDeleted: Boolean = false) {
+}
+
 private fun assertDiffBothModes(oldRoot: DirNode, newRoot: DirNode, expected: String, expectedExpanded: String = expected) {
     assertDiff(oldRoot, newRoot, expected)
     assertDiff(oldRoot, newRoot, expectedExpanded, expandDeleted = true)
@@ -243,6 +246,24 @@ class DiffTest {
                 - `d`
                     - `a` DeletedFile
         """,
+    )
+
+    @Test
+    fun fileMovedOutOfDirectoryNew() = assertDiffNew(
+        """"
+            - <root>
+                - d
+                    - a:1
+                    - b:2
+            - <root>
+                - a:1
+                - d
+                    - b:2
+            - <root>
+                - `a` NewFile < `/d/a`
+                - `d`
+                    - `a` DeletedFile
+        """
     )
 
     // endregion
