@@ -168,18 +168,20 @@ private class Differ(private val signatures: Signatures, private val oldIndex: I
     /**
      * Differences of the children of [newDir] compared to [oldDir], sorted by name.
      * [oldDir] is `null` if there is no directory at this path in the old tree (new directory or file replaced by directory).
+     * @param indent indentation level for debug output or `-1` to disable debug output
      */
     fun diffChildren(oldDir: DirNode?, newDir: DirNode, parent: NodePath, indent: Int): List<Diff> {
         fun debug(message: String) = println("${"|   ".repeat(indent)}$message")
-        if (indent >= 0) debug("> parent=${parent.ifEmpty { ROOT }} oldDir=$oldDir newDir=$newDir")
+        val isDebug = indent >= 0
+        if (isDebug) debug("> parent=${parent.ifEmpty { ROOT }} oldDir=$oldDir newDir=$newDir")
         val children = newDir.children.mapNotNull { new ->
             val old = oldDir?.findChild(new.name)
-            if (indent >= 0) debug(">> old=$old new=$new")
+            if (isDebug) debug(">> old=$old new=$new")
             val result = when (new) {
                 is FileNode -> diffFile(old, new)
                 is DirNode -> diffDir(old, new, parent.appendName(new.name), indent)
             }
-            if (indent >= 0) debug("<< $result")
+            if (isDebug) debug("<< $result")
             result
         }
         val result = if (oldDir == null) children /* nothing can be deleted */ else {
@@ -187,7 +189,7 @@ private class Differ(private val signatures: Signatures, private val oldIndex: I
             val oldDeleted = oldDir.children.filter { newDir.findChild(it.name) == null }.expandDeleted()
             (children + oldDeleted).sortedBy(Diff::name) // merge: deleted nodes belong between the others
         }
-        if (indent >= 0) debug("< $result")
+        if (isDebug) debug("< $result")
         return result
     }
 
